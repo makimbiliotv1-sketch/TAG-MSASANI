@@ -222,6 +222,29 @@ $logoUrl = $logoUrl ?? null;
             box-shadow: 0 0 0 3px var(--gold-glow);
         }
 
+        /* Password toggle wrapper */
+        .pw-wrap {
+            position: relative;
+        }
+        .pw-wrap input {
+            padding-right: calc(var(--sp)*8) !important;
+        }
+        .pw-toggle {
+            position: absolute;
+            right: calc(var(--sp)*2.5);
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: var(--text-mid);
+            padding: 4px;
+            line-height: 1;
+            opacity: .6;
+            transition: opacity 150ms;
+        }
+        .pw-toggle:hover { opacity: 1; }
+
         .form-group select {
             cursor: pointer;
             appearance: none;
@@ -432,14 +455,19 @@ $logoUrl = $logoUrl ?? null;
                         <label for="password">
                             <i class="fas fa-lock"></i> Password
                         </label>
-                        <input 
-                            type="password" 
-                            id="password" 
-                            name="password" 
-                            placeholder="••••••••"
-                            required
-                            autocomplete="current-password"
-                        >
+                        <div class="pw-wrap">
+                            <input 
+                                type="password" 
+                                id="password" 
+                                name="password" 
+                                placeholder="••••••••"
+                                required
+                                autocomplete="current-password"
+                            >
+                            <button type="button" class="pw-toggle" onclick="togglePassword('password', this)" aria-label="Toggle password visibility">
+                                <i class="fas fa-eye" id="password-eye"></i>
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Submit Button -->
@@ -515,6 +543,18 @@ $logoUrl = $logoUrl ?? null;
         function updateRoleInfo() {
             const role = document.getElementById('role').value;
             // Can add role-specific hints here if needed
+        }
+
+        function togglePassword(inputId, btn) {
+            const input = document.getElementById(inputId);
+            const icon = btn.querySelector('i');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.classList.replace('fa-eye', 'fa-eye-slash');
+            } else {
+                input.type = 'password';
+                icon.classList.replace('fa-eye-slash', 'fa-eye');
+            }
         }
     </script>
 </body>

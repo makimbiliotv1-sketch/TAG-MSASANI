@@ -1,13 +1,11 @@
+            </div><!-- /relative z-10 -->
         </main>
-    </div>
 
-    <!-- Footer -->
-    <footer class="footer">
-        <div class="footer-content">
-            <p>&copy; 2026 Church Management System - Department Subsystem. All rights reserved.</p>
-        </div>
-    </footer>
+        <footer class="border-t border-mist-200 px-6 py-3 text-center text-xs text-mist-500 bg-white/70">
+            &copy; <?= date('Y') ?> Church Management System &mdash; Department Portal
+        </footer>
 
-    <script src="/Cmain/department/assets/js/department.js"></script>
+    </div><!-- /flex-1 lg:ml-72 -->
+</div><!-- /min-h-full flex -->
 </body>
 </html>

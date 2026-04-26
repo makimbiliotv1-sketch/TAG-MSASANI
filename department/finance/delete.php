@@ -20,7 +20,7 @@ try {
     // Verify record belongs to this department
     $stmt = $pdo->prepare('
         SELECT id, type, category, amount
-        FROM finance_entries
+        FROM department_finance_records
         WHERE department_id = ? AND id = ?
     ');
     $stmt->execute([$departmentId, $recordId]);
@@ -33,7 +33,7 @@ try {
 
     // Soft delete the record (mark as deleted)
     $stmt = $pdo->prepare('
-        UPDATE finance_entries
+        UPDATE department_finance_records
         SET deleted_at = NOW()
         WHERE department_id = ? AND id = ?
     ');

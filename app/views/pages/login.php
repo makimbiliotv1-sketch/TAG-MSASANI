@@ -1,4 +1,4 @@
-﻿ <?php
+ <?php
 /**
  * Unified Login Page - Main Entry Point for All Systems
  * Supports: Admin (all roles) + Department Heads
@@ -304,9 +304,10 @@ $logoUrl = $logoUrl ?? null;
             position: absolute; right: 12px; top: 50%;
             transform: translateY(-50%);
             background: none; border: none; padding: 4px;
-            cursor: pointer; color: var(--text-dim); transition: color .2s;
+            cursor: pointer; color: #888; transition: color .2s;
+            z-index: 2;
         }
-        .pw-toggle:hover { color: var(--text); }
+        .pw-toggle:hover { color: var(--gold); }
         .pw-toggle svg { width: 18px; height: 18px; display: block; }
 
         /* Submit */

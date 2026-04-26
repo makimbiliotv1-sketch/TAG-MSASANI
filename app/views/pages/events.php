@@ -504,20 +504,23 @@ document.getElementById('events-body').addEventListener('click', async (e) => {
     const deleteBtn = e.target.closest('[data-delete-event]');
     if (deleteBtn) {
         const eventId = Number(deleteBtn.getAttribute('data-delete-event'));
-        if (eventId && confirm('Delete this event? This action cannot be undone.')) {
-            try {
+        if (!eventId) return;
+        const row = deleteBtn.closest('tr');
+        const title = row?.querySelector('td:nth-child(2) p')?.textContent?.trim() || 'this event';
+        showConfirmDialog(
+            'Delete Event',
+            `Are you sure you want to delete "${title}"? This will also remove all budget items, tasks, attendance records and communication logs. This action cannot be undone.`,
+            async () => {
                 const res = await fetch(BASE_URL + `/api/v1/events/${eventId}`, { method: 'DELETE' });
                 const data = await res.json();
                 if (!res.ok || !data.success) {
-                    alert(data.message || 'Failed to delete event');
+                    showToast('✗ ' + (data.message || 'Failed to delete event'), 'error');
                     return;
                 }
-                showToast('Event deleted', 'success');
+                showToast('✓ Event deleted successfully', 'success');
                 await loadEvents();
-            } catch (err) {
-                alert('Error deleting event');
             }
-        }
+        );
         return;
     }
     

@@ -25,11 +25,11 @@
     <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
         <div>
             <label class="block text-xs font-medium text-mist-500 mb-1">From</label>
-            <input type="month" id="rpt-date-from" class="w-full border border-mist-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-royal-300">
+            <input type="date" id="rpt-date-from" class="w-full border border-mist-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-royal-300">
         </div>
         <div>
             <label class="block text-xs font-medium text-mist-500 mb-1">To</label>
-            <input type="month" id="rpt-date-to" class="w-full border border-mist-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-royal-300">
+            <input type="date" id="rpt-date-to" class="w-full border border-mist-200 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-royal-300">
         </div>
         <div>
             <label class="block text-xs font-medium text-mist-500 mb-1">Department</label>
@@ -158,7 +158,7 @@
                     <tr class="border-b border-mist-200 text-left">
                         <th class="py-2 pr-3 font-semibold text-mist-600 text-xs whitespace-nowrap">Department</th>
                         <th class="py-2 pr-3 font-semibold text-mist-600 text-xs whitespace-nowrap">Event</th>
-                        <th class="py-2 pr-3 font-semibold text-mist-600 text-xs whitespace-nowrap">Month</th>
+                        <th class="py-2 pr-3 font-semibold text-mist-600 text-xs whitespace-nowrap">Week</th>
                         <th class="py-2 pr-3 font-semibold text-mist-600 text-xs whitespace-nowrap text-right">Requested</th>
                         <th class="py-2 pr-3 font-semibold text-mist-600 text-xs whitespace-nowrap text-right">Approved</th>
                         <th class="py-2 pr-3 font-semibold text-mist-600 text-xs whitespace-nowrap text-right">Expenses</th>
@@ -308,7 +308,7 @@ function renderTable(rows) {
         return `<tr class="hover:bg-mist-50 transition-colors">
             <td class="py-2.5 pr-3 whitespace-nowrap font-medium text-gray-900">${esc(r.department)}</td>
             <td class="py-2.5 pr-3 whitespace-nowrap text-mist-600">${esc(r.event_name || '—')}</td>
-            <td class="py-2.5 pr-3 whitespace-nowrap text-mist-600">${esc(r.fiscal_month)}</td>
+            <td class="py-2.5 pr-3 whitespace-nowrap text-mist-600">${esc(r.week_label || r.fiscal_month || '—')}</td>
             <td class="py-2.5 pr-3 whitespace-nowrap text-right">${fmtShort(r.budget_requested)}</td>
             <td class="py-2.5 pr-3 whitespace-nowrap text-right">${fmtShort(r.budget_approved)}</td>
             <td class="py-2.5 pr-3 whitespace-nowrap text-right">${fmtShort(r.total_expenses)}</td>
@@ -329,7 +329,7 @@ function esc(s) {
 function renderTrendChart(trend) {
     const ctx = document.getElementById('rpt-trend-chart');
     if (rptTrendChart) rptTrendChart.destroy();
-    const labels = trend.map(t => t.fiscal_month);
+    const labels = trend.map(t => t.week_label || t.fiscal_month || '—');
     rptTrendChart = new Chart(ctx, {
         type: 'bar',
         data: {
@@ -374,5 +374,8 @@ function clearFilters() {
 }
 
 /* ── Init ── */
-document.addEventListener('DOMContentLoaded', () => loadReport());
+document.addEventListener('DOMContentLoaded', () => {
+    loadReport();
+});
+
 </script>

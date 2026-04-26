@@ -55,9 +55,23 @@ function renderHeader() {
                 <h2 class="text-2xl font-heading font-semibold text-royal-800">${ov.title}</h2>
                 <p class="text-sm text-mist-600 mt-1">${dt} | ${ov.location || 'Location pending'}</p>
             </div>
-            <span class="inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(ov.status)}">${ov.status}</span>
+            <div class="flex items-center gap-2">
+                <span class="inline-flex rounded-full px-3 py-1 text-xs font-semibold ${statusBadge(ov.status)}">${ov.status}</span>
+                <button id="delete-event-btn" class="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold border border-red-200 transition">🗑 Delete Event</button>
+            </div>
         </div>
     `;
+
+    document.getElementById('delete-event-btn').addEventListener('click', () => {
+        if (!confirm(`Delete "${ov.title}"?\n\nThis will remove all budget items, tasks, attendance and logs. Cannot be undone.`)) return;
+        fetch(BASE_URL + `/api/v1/events/${EVENT_ID}`, { method: 'DELETE' })
+            .then(r => r.json())
+            .then(data => {
+                if (!data.success) { alert(data.message || 'Failed to delete'); return; }
+                window.location.href = BASE_URL + '/events';
+            })
+            .catch(() => alert('Network error. Try again.'));
+    });
 }
 
 

@@ -187,6 +187,15 @@ if (str_starts_with($uri, '/api/v1/')) {
         $method === 'POST' && preg_match('#^/api/v1/assets/(\d+)/maintenance$#', $uri, $m) === 1
             => $apiController->createAssetMaintenance((int) $m[1], json_decode((string) file_get_contents('php://input'), true) ?: $_POST),
 
+        $method === 'POST' && preg_match('#^/api/v1/assets/(\d+)/assign$#', $uri, $m) === 1
+            => $apiController->assignAsset((int) $m[1], json_decode((string) file_get_contents('php://input'), true) ?: []),
+
+        $method === 'POST' && preg_match('#^/api/v1/assets/(\d+)/unassign$#', $uri, $m) === 1
+            => $apiController->unassignAsset((int) $m[1]),
+
+        $method === 'GET' && preg_match('#^/api/v1/assets/(\d+)/assignments$#', $uri, $m) === 1
+            => $apiController->listAssetAssignments((int) $m[1]),
+
         $method === 'POST' && $uri === '/api/v1/finance/entries'
             => $apiController->createFinanceEntry(json_decode((string) file_get_contents('php://input'), true) ?: $_POST),
 
@@ -242,6 +251,15 @@ if (str_starts_with($uri, '/api/v1/')) {
             => $apiController->listFinanceCategories(),
 
         /* ── Finance Module ── */
+        $method === 'GET' && $uri === '/api/v1/finance/accounts'
+            => $apiController->listChurchAccounts(),
+
+        $method === 'POST' && $uri === '/api/v1/finance/accounts'
+            => $apiController->createChurchAccount(json_decode((string) file_get_contents('php://input'), true) ?: $_POST),
+
+        $method === 'PUT' && preg_match('#^/api/v1/finance/accounts/(\d+)$#', $uri, $m) === 1
+            => $apiController->updateChurchAccount((int) $m[1], json_decode((string) file_get_contents('php://input'), true) ?: []),
+
         $method === 'GET' && $uri === '/api/v1/finance/overview'
             => $apiController->financeOverview(),
 
@@ -298,6 +316,30 @@ if (str_starts_with($uri, '/api/v1/')) {
 
         $method === 'POST' && preg_match('#^/api/v1/department-credentials/(\d+)$#', $uri, $m) === 1
             => $apiController->setDepartmentCredentials((int) $m[1], json_decode((string) file_get_contents('php://input'), true) ?: []),
+
+        $method === 'GET' && preg_match('#^/api/v1/departments/(\d+)/overview$#', $uri, $m) === 1
+            => $apiController->departmentOverview((int) $m[1]),
+
+        $method === 'GET' && preg_match('#^/api/v1/departments/(\d+)/members$#', $uri, $m) === 1
+            => $apiController->departmentMembers((int) $m[1]),
+
+        $method === 'GET' && preg_match('#^/api/v1/departments/(\d+)/leaders$#', $uri, $m) === 1
+            => $apiController->departmentLeaders((int) $m[1]),
+
+        $method === 'GET' && preg_match('#^/api/v1/departments/(\d+)/finance$#', $uri, $m) === 1
+            => $apiController->departmentFinance((int) $m[1]),
+
+        $method === 'GET' && preg_match('#^/api/v1/departments/(\d+)/reports$#', $uri, $m) === 1
+            => $apiController->departmentReports((int) $m[1]),
+
+        $method === 'PUT' && preg_match('#^/api/v1/departments/(\d+)/reports/(\d+)/review$#', $uri, $m) === 1
+            => $apiController->reviewDepartmentReport((int) $m[1], (int) $m[2], json_decode((string) file_get_contents('php://input'), true) ?: []),
+
+        $method === 'GET' && preg_match('#^/api/v1/departments/(\d+)/contributions$#', $uri, $m) === 1
+            => $apiController->departmentContributions((int) $m[1]),
+
+        $method === 'GET' && preg_match('#^/api/v1/departments/(\d+)/assets$#', $uri, $m) === 1
+            => $apiController->departmentAssets((int) $m[1]),
 
         /* ── Procurement Module ── */
         $method === 'GET' && $uri === '/api/v1/procurement/requests'
@@ -466,6 +508,32 @@ if ($method === 'POST' && $uri === '/login') {
         exit;
     }
     $user = $stmt->fetch();
+
+    // If not found in users table, try departments table (department head login)
+    if (!$user && $email !== '') {
+        $deptStmt = $pdo->prepare(
+            'SELECT id, name AS full_name, head_email AS email, password AS password_hash,
+                    NULL AS role_id, "department_head" AS role_name
+             FROM departments
+             WHERE head_email = :email AND is_active = 1 LIMIT 1'
+        );
+        $deptStmt->execute([':email' => $email]);
+        $dept = $deptStmt->fetch();
+
+        if ($dept && password_verify($password, $dept['password_hash'])) {
+            Auth::clearLoginAttempts($pdo, $identifier);
+            // Set department session
+            session_regenerate_id(true);
+            $_SESSION['department_id']   = $dept['id'];
+            $_SESSION['department_name'] = $dept['full_name'];
+            $_SESSION['head_name']       = $dept['full_name'];
+            $_SESSION['head_email']      = $dept['email'];
+            $_SESSION['user_role']       = 'department_head';
+            // Direct header redirect — bypass Response::redirect() which prepends BASE_URL
+            header('Location: /Cmain/department/dashboard/index.php');
+            exit;
+        }
+    }
 
     if (!$user || !password_verify($password, $user['password_hash'])) {
         Auth::recordLoginAttempt($pdo, $identifier);
@@ -644,7 +712,7 @@ if ($method === 'GET' && $uri === '/asset-center') {
 }
 
 // GET: module pages
-$webModules = ['members', 'events', 'attendance', 'finance', 'procurement', 'assets', 'communication', 'reports', 'settings'];
+$webModules = ['members', 'departments', 'events', 'attendance', 'finance', 'procurement', 'assets', 'communication', 'reports', 'settings'];
 $trimmed = ltrim($uri, '/');
 if ($method === 'GET' && in_array($trimmed, $webModules, true)) {
     $pageController->module($trimmed);
@@ -653,6 +721,11 @@ if ($method === 'GET' && in_array($trimmed, $webModules, true)) {
 
 if ($method === 'GET' && preg_match('#^/events/(\d+)$#', $uri, $m) === 1) {
     $pageController->eventDetails((int) $m[1]);
+    exit;
+}
+
+if ($method === 'GET' && preg_match('#^/departments/(\d+)$#', $uri, $m) === 1) {
+    $pageController->departmentDetail((int) $m[1]);
     exit;
 }
 

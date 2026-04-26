@@ -27,6 +27,7 @@
                             <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Requested By</th>
                             <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Date</th>
                             <th class="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Status</th>
+                            <th class="px-4 py-3 text-center text-xs font-semibold text-gray-600 uppercase">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="budget-requests-tbody" class="divide-y divide-gray-100"></tbody>

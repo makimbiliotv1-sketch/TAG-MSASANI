@@ -10,16 +10,21 @@ $themeVerseRef = trim((string)($themeVerse['reference'] ?? '1 Wakorintho 14:40')
 $themeVerseText = trim((string)($themeVerse['verse'] ?? 'Mambo yote na yatendeke kwa uzuri na kwa utaratibu.'));
 
 $menu = [
-    'dashboard'     => ['label' => 'Dashboard',     'icon' => 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6', 'href' => '/'],
-    'events'        => ['label' => 'Events',        'icon' => 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z', 'href' => '/events'],
-    'members'       => ['label' => 'Members',       'icon' => 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z', 'href' => '/members'],
-    'attendance'    => ['label' => 'Attendance',    'icon' => 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', 'href' => '/attendance'],
-    'finance'       => ['label' => 'Finance',       'icon' => 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z', 'href' => '/finance'],
-    'procurement'   => ['label' => 'Procurement',   'icon' => 'M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5', 'href' => '/procurement'],
-    'assets'        => ['label' => 'Assets',        'icon' => 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2', 'href' => '/asset-center'],
-    'reports'       => ['label' => 'Reports',       'icon' => 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586', 'href' => '/reports'],
-    'settings'      => ['label' => 'Settings',      'icon' => 'M10.325 4.317a1 1 0 011.35-.936 1 1 0 011.35.936l.096.288a1 1 0 00.95.69h.303a1 1 0 01.987 1.157l-.056.337a1 1 0 00.287.885l.214.214a1 1 0 010 1.414l-.214.214a1 1 0 00-.287.885l.056.337a1 1 0 01-.987 1.157h-.303a1 1 0 00-.95.69l-.096.288a1 1 0 01-1.35.936 1 1 0 01-1.35-.936l-.096-.288a1 1 0 00-.95-.69h-.303a1 1 0 01-.987-1.157l.056-.337a1 1 0 00-.287-.885l-.214-.214a1 1 0 010-1.414l.214-.214a1 1 0 00.287-.885l-.056-.337A1 1 0 019.025 5.36h.303a1 1 0 00.95-.69l.047-.353z', 'href' => '/settings'],
+    'dashboard'     => ['label' => 'Dashboard',     'perm' => null,                 'icon' => 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6', 'href' => '/'],
+    'events'        => ['label' => 'Events',        'perm' => 'events.view',         'icon' => 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z', 'href' => '/events'],
+    'members'       => ['label' => 'Members',       'perm' => 'members.view',        'icon' => 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z', 'href' => '/members'],
+    'departments'   => ['label' => 'Departments',   'perm' => 'departments.view',    'icon' => 'M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z', 'href' => '/departments'],
+    'attendance'    => ['label' => 'Attendance',    'perm' => 'attendance.view',     'icon' => 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z', 'href' => '/attendance'],
+    'finance'       => ['label' => 'Finance',       'perm' => 'finance.view',        'icon' => 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z', 'href' => '/finance'],
+    'procurement'   => ['label' => 'Procurement',   'perm' => 'procurement.view',    'icon' => 'M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5', 'href' => '/procurement'],
+    'assets'        => ['label' => 'Assets',        'perm' => 'assets.view',         'icon' => 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2', 'href' => '/asset-center'],
+    'reports'       => ['label' => 'Reports',       'perm' => 'reports.view',        'icon' => 'M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586', 'href' => '/reports'],
+    'settings'      => ['label' => 'Settings',      'perm' => 'settings.manage',     'icon' => 'M10.325 4.317a1 1 0 011.35-.936 1 1 0 011.35.936l.096.288a1 1 0 00.95.69h.303a1 1 0 01.987 1.157l-.056.337a1 1 0 00.287.885l.214.214a1 1 0 010 1.414l-.214.214a1 1 0 00-.287.885l.056.337a1 1 0 01-.987 1.157h-.303a1 1 0 00-.95.69l-.096.288a1 1 0 01-1.35.936 1 1 0 01-1.35-.936l-.096-.288a1 1 0 00-.95-.69h-.303a1 1 0 01-.987-1.157l.056-.337a1 1 0 00-.287-.885l-.214-.214a1 1 0 010-1.414l.214-.214a1 1 0 00.287-.885l-.056-.337A1 1 0 019.025 5.36h.303a1 1 0 00.95-.69l.047-.353z', 'href' => '/settings'],
 ];
+// Filter menu items by current user's permissions
+$menu = array_filter($menu, fn($item) =>
+    $item['perm'] === null || \App\Core\Auth::can($item['perm'])
+);
 ?>
 <!doctype html>
 <html lang="en" class="h-full bg-mist-50">

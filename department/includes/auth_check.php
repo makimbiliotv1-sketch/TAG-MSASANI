@@ -12,8 +12,8 @@ require_once __DIR__ . '/session.php';
 
 // Check if department head is logged in
 if (!isDepartmentLoggedIn()) {
-    // Redirect to login page
-    header('Location: /Cmain/department/auth/login.php');
+    // Redirect to main unified login
+    header('Location: /Cmain/public/');
     exit;
 }
 
@@ -33,12 +33,12 @@ try {
     if (!$dept) {
         // Department not found or inactive - logout and redirect
         destroyDepartmentSession();
-        header('Location: /Cmain/department/auth/login.php?error=department_inactive');
+        header('Location: /Cmain/public/?error=department_inactive');
         exit;
     }
 } catch (Exception $e) {
     // Database error - redirect to login as fallback
     error_log('Auth check database error: ' . $e->getMessage());
-    header('Location: /Cmain/department/auth/login.php?error=db_error');
+    header('Location: /Cmain/public/?error=db_error');
     exit;
 }

@@ -113,9 +113,11 @@ $pageTitle = 'Create New Report';
                             <label for="category">Report Category <span class="required">*</span></label>
                             <select id="category" name="category" required>
                                 <option value="">Select category...</option>
+                                <option value="Weekly" <?php echo ($_POST['category'] ?? '') === 'Weekly' ? 'selected' : ''; ?>>Weekly Report</option>
                                 <option value="Monthly" <?php echo ($_POST['category'] ?? '') === 'Monthly' ? 'selected' : ''; ?>>Monthly Report</option>
                                 <option value="Activity" <?php echo ($_POST['category'] ?? '') === 'Activity' ? 'selected' : ''; ?>>Activity Report</option>
                                 <option value="Finance" <?php echo ($_POST['category'] ?? '') === 'Finance' ? 'selected' : ''; ?>>Finance Report</option>
+                                <option value="Attendance" <?php echo ($_POST['category'] ?? '') === 'Attendance' ? 'selected' : ''; ?>>Attendance Report</option>
                                 <option value="Quarterly" <?php echo ($_POST['category'] ?? '') === 'Quarterly' ? 'selected' : ''; ?>>Quarterly Report</option>
                                 <option value="Annual" <?php echo ($_POST['category'] ?? '') === 'Annual' ? 'selected' : ''; ?>>Annual Report</option>
                                 <option value="Event" <?php echo ($_POST['category'] ?? '') === 'Event' ? 'selected' : ''; ?>>Event Report</option>

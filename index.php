@@ -1,4 +1,4 @@
 <?php
 // Redirect to public front controller
-header('Location: /kanisa/church-cms/public/');
+header('Location: /Cmain/public/');
 exit;

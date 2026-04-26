@@ -137,6 +137,7 @@
                         <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Department Name</th>
                         <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Description</th>
                         <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Head of Department</th>
+                        <th class="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wide">Login Access</th>
                         <th class="px-5 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">Status</th>
                         <th class="px-5 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wide">Actions</th>
                     </tr>
@@ -271,10 +272,17 @@
 
     <!-- ─── Role Permissions ─── -->
     <div>
-        <h2 class="text-lg font-bold text-royal-800 mb-1">Role Permissions</h2>
-        <p class="text-xs text-gray-500 mb-4">Assign granular permissions to each role</p>
-        <div id="role-perms-container" class="space-y-4">
-            <!-- Populated by JS -->
+        <div class="flex items-center justify-between mb-4">
+            <div>
+                <h2 class="text-lg font-bold text-royal-800">Role Permissions</h2>
+                <p class="text-xs text-gray-500 mt-0.5">Click toggles to grant or revoke access per role, then save.</p>
+            </div>
+        </div>
+        <!-- Role tabs -->
+        <div class="flex flex-wrap gap-2 mb-5" id="rp-role-tabs"></div>
+        <!-- Permission panel -->
+        <div id="rp-panel" class="bg-white rounded-2xl border border-mist-200 shadow-sm p-6">
+            <div id="rp-loading" class="text-sm text-gray-400 text-center py-8">Loading…</div>
         </div>
     </div>
 </div>
@@ -315,6 +323,84 @@
     </div>
 </div>
 
+<!-- ═══ MODAL: Department Login Credentials ═══ -->
+<div id="cred-modal" class="hidden fixed inset-0 z-50 overflow-y-auto">
+    <div class="flex items-center justify-center min-h-screen p-4">
+        <div class="fixed inset-0 bg-gray-900/50" onclick="closeCredModal()"></div>
+        <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 z-10">
+            <div class="flex items-center justify-between mb-5">
+                <div>
+                    <h3 class="text-base font-bold text-gray-900">Department Login</h3>
+                    <p id="cred-modal-dept" class="text-xs text-gray-500 mt-0.5"></p>
+                </div>
+                <button onclick="closeCredModal()" class="p-1 hover:bg-gray-100 rounded-lg">
+                    <svg class="w-5 h-5 text-gray-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <!-- Current email banner (when already configured) -->
+            <div id="cred-current-wrap" class="hidden mb-4 flex items-center gap-2 px-3 py-2 bg-emerald-50 border border-emerald-200 rounded-xl text-sm">
+                <svg class="w-4 h-4 text-emerald-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                <span class="text-emerald-700 font-medium">Currently: </span>
+                <span id="cred-current-email" class="text-emerald-600 truncate"></span>
+            </div>
+
+            <form id="cred-form" class="space-y-4">
+                <input type="hidden" id="cred-dept-id" value="">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Login Email <span class="text-red-500">*</span></label>
+                    <input id="cred-email" type="email" required placeholder="e.g. ibada@church.local"
+                        class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-royal-400 focus:border-royal-400 outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">New Password <span class="text-red-500">*</span></label>
+                    <div class="relative">
+                        <input id="cred-password" type="password" required placeholder="Min 6 characters"
+                            class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-royal-400 focus:border-royal-400 outline-none pr-10">
+                        <button type="button" onclick="toggleCredPwd('cred-password', this)"
+                            class="absolute inset-y-0 right-3 flex items-center text-gray-400 hover:text-gray-600">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.964-7.178z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        </button>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Confirm Password <span class="text-red-500">*</span></label>
+                    <div class="relative">
+                        <input id="cred-confirm" type="password" required placeholder="Repeat password"
+                            class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-royal-400 focus:border-royal-400 outline-none pr-10">
+                        <button type="button" onclick="toggleCredPwd('cred-confirm', this)"
+                            class="absolute inset-y-0 right-3 flex items-center text-gray-400 hover:text-gray-600">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.964-7.178z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Password strength indicator -->
+                <div id="cred-strength-wrap" class="hidden">
+                    <div class="flex gap-1 mb-1">
+                        <div id="cs-bar-1" class="h-1 flex-1 rounded-full bg-gray-200 transition-all"></div>
+                        <div id="cs-bar-2" class="h-1 flex-1 rounded-full bg-gray-200 transition-all"></div>
+                        <div id="cs-bar-3" class="h-1 flex-1 rounded-full bg-gray-200 transition-all"></div>
+                        <div id="cs-bar-4" class="h-1 flex-1 rounded-full bg-gray-200 transition-all"></div>
+                    </div>
+                    <p id="cs-label" class="text-xs text-gray-400"></p>
+                </div>
+
+                <div id="cred-form-error" class="hidden text-sm text-red-600 bg-red-50 px-3 py-2 rounded-xl border border-red-200"></div>
+                <div id="cred-form-success" class="hidden text-sm text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200"></div>
+
+                <div class="flex justify-end gap-3 pt-1">
+                    <button type="button" onclick="closeCredModal()" class="px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl transition">Cancel</button>
+                    <button type="submit" id="cred-submit-btn" class="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-royal-600 hover:bg-royal-700 rounded-xl shadow-sm transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"/></svg>
+                        Save Credentials
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- ═══ MODAL: Add / Edit Department ═══ -->
 <div id="dept-modal" class="hidden fixed inset-0 z-50 overflow-y-auto">
     <div class="flex items-center justify-center min-h-screen p-4">
@@ -340,28 +426,6 @@
                     <label class="block text-sm font-medium text-gray-700 mb-1">Head of Department</label>
                     <input id="dept-head" type="text" name="head_name" placeholder="e.g. John Philip" class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-royal-400">
                     <p class="text-xs text-gray-500 mt-1">Full name of the department head</p>
-                </div>
-                
-                <!-- Department Head Subsystem Credentials -->
-                <div class="border-t pt-3 mt-3">
-                    <p class="text-xs font-semibold text-gray-600 mb-3">📱 Department Head Login Credentials</p>
-                    <p class="text-xs text-gray-500 mb-3">Optional: Set email/password for separate department subsystem login at <code class="bg-gray-100 px-1 py-0.5 rounded">/department/auth/login.php</code></p>
-                    
-                    <div>
-                        <label class="block text-xs font-medium text-gray-700 mb-1">Head Email</label>
-                        <input id="dept-head-email" type="email" placeholder="e.g., ibada@church.local" class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-royal-400">
-                        <p id="dept-email-help" class="text-xs text-gray-500 mt-1">Leave empty to skip email setup</p>
-                    </div>
-                    
-                    <div class="mt-3">
-                        <label class="block text-xs font-medium text-gray-700 mb-1">Head Password</label>
-                        <input id="dept-head-password" type="password" placeholder="Min 6 characters" class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-royal-400">
-                    </div>
-                    
-                    <div class="mt-3">
-                        <label class="block text-xs font-medium text-gray-700 mb-1">Confirm Password</label>
-                        <input id="dept-head-password-confirm" type="password" placeholder="Repeat password" class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-royal-400">
-                    </div>
                 </div>
                 
                 <div id="dept-active-row" class="hidden">
@@ -424,6 +488,21 @@ async function loadDepartments() {
                 <td class="px-5 py-3 font-semibold text-royal-800">${esc(r.name)}</td>
                 <td class="px-5 py-3 text-sm text-gray-500">${esc(r.description || '—')}</td>
                 <td class="px-5 py-3 text-sm text-gray-500">${esc(r.head_name || '—')}</td>
+                <td class="px-5 py-3">
+                    ${r.head_email
+                        ? `<div class="flex items-center gap-1.5">
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    Configured
+                                </span>
+                                <span class="text-xs text-gray-400 truncate max-w-[130px]" title="${esc(r.head_email)}">${esc(r.head_email)}</span>
+                           </div>`
+                        : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-700">
+                                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/></svg>
+                                Not Set
+                           </span>`
+                    }
+                </td>
                 <td class="px-5 py-3 text-center">
                     <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${parseInt(r.is_active) ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'}">
                         ${parseInt(r.is_active) ? 'Active' : 'Inactive'}
@@ -433,6 +512,8 @@ async function loadDepartments() {
                     <div class="flex items-center justify-center gap-1.5">
                         <button onclick="editDept(${r.id}, ${JSON.stringify(r).replace(/"/g, '&quot;')})"
                             class="px-3 py-1.5 text-xs bg-royal-50 hover:bg-royal-100 text-royal-700 rounded-lg font-semibold transition">Edit</button>
+                        <button onclick="openCredModal(${r.id}, '${esc(r.name)}', '${esc(r.head_email || '')}')"
+                            class="px-3 py-1.5 text-xs ${r.head_email ? 'bg-violet-50 hover:bg-violet-100 text-violet-700' : 'bg-amber-50 hover:bg-amber-100 text-amber-700'} rounded-lg font-semibold transition">${r.head_email ? 'Login' : 'Set Login'}</button>
                         ${parseInt(r.is_active)
                             ? `<button onclick="deactivateDept(${r.id}, '${esc(r.name)}')"
                                 class="px-3 py-1.5 text-xs bg-red-50 hover:bg-red-100 text-red-600 rounded-lg font-semibold transition">Deactivate</button>`
@@ -463,20 +544,8 @@ function openDeptModal(id = null, data = null) {
     document.getElementById('dept-name').value = data ? data.name : '';
     document.getElementById('dept-desc').value = data ? (data.description || '') : '';
     document.getElementById('dept-head').value = data ? (data.head_name || '') : '';
-    document.getElementById('dept-head-email').value = data && data.head_email ? data.head_email : '';
-    document.getElementById('dept-head-password').value = '';
-    document.getElementById('dept-head-password-confirm').value = '';
     document.getElementById('dept-active-row').classList.toggle('hidden', !id);
     if (id) document.getElementById('dept-active').checked = parseInt(data.is_active) === 1;
-    
-    // Update email help text based on edit/create mode
-    const emailHelp = document.getElementById('dept-email-help');
-    if (id) {
-        emailHelp.textContent = 'Leave empty to keep current email. Enter new email to update.';
-    } else {
-        emailHelp.textContent = 'Leave empty to skip email setup for now.';
-    }
-    
     document.getElementById('dept-form-error').classList.add('hidden');
     document.getElementById('dept-modal').classList.remove('hidden');
     setTimeout(() => document.getElementById('dept-name').focus(), 100);
@@ -531,51 +600,6 @@ document.getElementById('dept-form').addEventListener('submit', async function(e
         
         if (!res.ok || !data.success) throw new Error(data.message || 'Failed to save department');
         
-        const deptId = id || data.data.id;
-        
-        // Step 2: Save credentials if provided (both email and password required together)
-        const email = document.getElementById('dept-head-email').value.trim();
-        const password = document.getElementById('dept-head-password').value.trim();
-        const passwordConfirm = document.getElementById('dept-head-password-confirm').value.trim();
-        
-        // Only process if at least one credential field is filled
-        if (email || password || passwordConfirm) {
-            // Validate credentials if any field is filled
-            if (!email) throw new Error('Email is required if setting a password');
-            if (!password) throw new Error('Password is required if setting an email');
-            if (password.length < 6) throw new Error('Password must be at least 6 characters');
-            if (password !== passwordConfirm) throw new Error('Passwords do not match');
-            
-            // Validate email format
-            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-            if (!emailRegex.test(email)) throw new Error('Invalid email format');
-            
-            // Save credentials
-            const credsRes = await fetch(`${SAPI}/department-credentials/${deptId}`, {
-                method: 'POST',
-                headers: {'Content-Type':'application/json'},
-                body: JSON.stringify({
-                    head_email: email,
-                    head_password: password,
-                    head_password_confirm: passwordConfirm
-                })
-            });
-            
-            // Read credentials response text first
-            const credsText = await credsRes.text();
-            let credsData;
-            try {
-                credsData = JSON.parse(credsText);
-            } catch (jsonErr) {
-                console.error('Credentials API returned invalid JSON.');
-                console.error('HTTP Status:', credsRes.status);
-                console.error('Response:', credsText.substring(0, 300));
-                throw new Error(`Failed to save credentials (HTTP ${credsRes.status})`);
-            }
-            
-            if (!credsRes.ok || !credsData.success) throw new Error(credsData.message || 'Failed to save credentials');
-        }
-        
         closeDeptModal();
         loadDepartments();
     } catch (err) {
@@ -585,6 +609,112 @@ document.getElementById('dept-form').addEventListener('submit', async function(e
     } finally {
         btn.disabled = false;
         btn.textContent = 'Save';
+    }
+});
+
+// ── Deactivate / Reactivate ──
+// ── Credentials Modal ──
+function openCredModal(id, name, currentEmail) {
+    document.getElementById('cred-dept-id').value = id;
+    document.getElementById('cred-modal-dept').textContent = name;
+    document.getElementById('cred-email').value = currentEmail || '';
+    document.getElementById('cred-password').value = '';
+    document.getElementById('cred-confirm').value = '';
+    document.getElementById('cred-form-error').classList.add('hidden');
+    document.getElementById('cred-form-success').classList.add('hidden');
+    document.getElementById('cred-strength-wrap').classList.add('hidden');
+    const curWrap = document.getElementById('cred-current-wrap');
+    if (currentEmail) {
+        document.getElementById('cred-current-email').textContent = currentEmail;
+        curWrap.classList.remove('hidden');
+    } else {
+        curWrap.classList.add('hidden');
+    }
+    const btn = document.getElementById('cred-submit-btn');
+    btn.disabled = false;
+    btn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"/></svg> Save Credentials`;
+    document.getElementById('cred-modal').classList.remove('hidden');
+    setTimeout(() => document.getElementById('cred-email').focus(), 100);
+}
+
+function closeCredModal() {
+    document.getElementById('cred-modal').classList.add('hidden');
+    document.getElementById('cred-form').reset();
+}
+
+function toggleCredPwd(inputId, btn) {
+    const inp = document.getElementById(inputId);
+    const isText = inp.type === 'text';
+    inp.type = isText ? 'password' : 'text';
+    btn.querySelector('svg path:last-child').style.display = isText ? '' : 'none';
+}
+
+// Password strength meter
+document.getElementById('cred-password').addEventListener('input', function() {
+    const val = this.value;
+    const wrap = document.getElementById('cred-strength-wrap');
+    if (!val) { wrap.classList.add('hidden'); return; }
+    wrap.classList.remove('hidden');
+    let score = 0;
+    if (val.length >= 6) score++;
+    if (val.length >= 10) score++;
+    if (/[A-Z]/.test(val) && /[0-9]/.test(val)) score++;
+    if (/[^A-Za-z0-9]/.test(val)) score++;
+    const colors = ['bg-red-400', 'bg-amber-400', 'bg-yellow-400', 'bg-emerald-500'];
+    const labels = ['Weak', 'Fair', 'Good', 'Strong'];
+    for (let i = 1; i <= 4; i++) {
+        const bar = document.getElementById('cs-bar-' + i);
+        bar.className = 'h-1 flex-1 rounded-full transition-all ' + (i <= score ? colors[score - 1] : 'bg-gray-200');
+    }
+    document.getElementById('cs-label').textContent = labels[score - 1] || '';
+});
+
+document.getElementById('cred-form').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const errEl = document.getElementById('cred-form-error');
+    const okEl  = document.getElementById('cred-form-success');
+    const btn   = document.getElementById('cred-submit-btn');
+    errEl.classList.add('hidden');
+    okEl.classList.add('hidden');
+
+    const id      = document.getElementById('cred-dept-id').value;
+    const email   = document.getElementById('cred-email').value.trim();
+    const pwd     = document.getElementById('cred-password').value;
+    const confirm = document.getElementById('cred-confirm').value;
+
+    if (pwd !== confirm) {
+        errEl.textContent = 'Passwords do not match';
+        errEl.classList.remove('hidden');
+        return;
+    }
+
+    btn.disabled = true;
+    btn.innerHTML = '<svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg> Saving…';
+
+    try {
+        const res = await fetch(`${SAPI}/department-credentials/${id}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ head_email: email, head_password: pwd, head_password_confirm: confirm })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.message || 'Failed to save');
+        okEl.textContent = '✓ Login credentials saved successfully!';
+        okEl.classList.remove('hidden');
+        document.getElementById('cred-password').value = '';
+        document.getElementById('cred-confirm').value = '';
+        document.getElementById('cred-strength-wrap').classList.add('hidden');
+        // Update current email display
+        document.getElementById('cred-current-email').textContent = email;
+        document.getElementById('cred-current-wrap').classList.remove('hidden');
+        btn.disabled = false;
+        btn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> Saved!`;
+        setTimeout(() => { closeCredModal(); loadDepartments(); }, 1200);
+    } catch (err) {
+        errEl.textContent = err.message || 'An unexpected error occurred';
+        errEl.classList.remove('hidden');
+        btn.disabled = false;
+        btn.innerHTML = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"/></svg> Save Credentials`;
     }
 });
 
@@ -1019,7 +1149,30 @@ async function deleteWorkflow(id) {
     } catch (e) { alert('Error: ' + e.message); }
 }
 
-// ── Role Permissions ──
+// ── Role Permissions (redesigned) ──
+const MODULE_META = {
+    members:       { icon: '👥', color: 'bg-blue-50 text-blue-700 border-blue-200' },
+    departments:   { icon: '🏛️', color: 'bg-purple-50 text-purple-700 border-purple-200' },
+    events:        { icon: '📅', color: 'bg-orange-50 text-orange-700 border-orange-200' },
+    attendance:    { icon: '✅', color: 'bg-green-50 text-green-700 border-green-200' },
+    finance:       { icon: '💰', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    procurement:   { icon: '🛒', color: 'bg-yellow-50 text-yellow-700 border-yellow-200' },
+    assets:        { icon: '📦', color: 'bg-slate-50 text-slate-700 border-slate-200' },
+    communication: { icon: '💬', color: 'bg-pink-50 text-pink-700 border-pink-200' },
+    reports:       { icon: '📊', color: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+    settings:      { icon: '⚙️', color: 'bg-gray-50 text-gray-700 border-gray-200' },
+};
+const ROLE_COLORS = [
+    'from-royal-600 to-royal-800',
+    'from-emerald-600 to-emerald-800',
+    'from-orange-500 to-orange-700',
+    'from-purple-600 to-purple-800',
+    'from-pink-600 to-pink-800',
+    'from-slate-600 to-slate-800',
+    'from-teal-600 to-teal-800',
+];
+let rpActiveRole = null;
+
 async function loadRolePermissions() {
     try {
         const [rolesRes, permsRes] = await Promise.all([
@@ -1031,53 +1184,185 @@ async function loadRolePermissions() {
         allRoles = rolesData.data || [];
         allPermissions = permsData.data || [];
 
-        const container = document.getElementById('role-perms-container');
-        container.innerHTML = allRoles.map(role => {
-            const rolePerms = role.permissions || [];
-            // Group permissions by module
-            const groups = {};
-            allPermissions.forEach(p => {
-                const mod = p.name.split('.')[0] || 'other';
-                if (!groups[mod]) groups[mod] = [];
-                groups[mod].push(p);
-            });
-
-            let checksHtml = '';
-            for (const [mod, perms] of Object.entries(groups)) {
-                checksHtml += '<div class="mb-2"><p class="text-xs font-bold text-gray-500 uppercase mb-1">' + mod + '</p><div class="flex flex-wrap gap-2">';
-                perms.forEach(p => {
-                    const checked = rolePerms.includes(p.name) ? 'checked' : '';
-                    checksHtml += '<label class="inline-flex items-center gap-1.5 text-xs cursor-pointer">' +
-                        '<input type="checkbox" class="rp-check w-3.5 h-3.5 rounded accent-royal-600" data-role="' + role.id + '" data-perm="' + p.id + '" ' + checked + '>' +
-                        '<span class="text-gray-600">' + p.name.split('.').slice(1).join('.') + '</span></label>';
-                });
-                checksHtml += '</div></div>';
-            }
-
-            return '<div class="bg-white rounded-2xl border border-mist-200 shadow-sm p-5">' +
-                '<div class="flex items-center justify-between mb-3">' +
-                '<h3 class="font-semibold text-royal-800">' + role.name + (role.name === 'Admin' ? ' <span class=\"text-xs text-gray-400 font-normal\">(all permissions)</span>' : '') + '</h3>' +
-                '<button onclick="saveRolePerms(' + role.id + ')" class="px-3 py-1.5 text-xs bg-royal-600 hover:bg-royal-700 text-white rounded-lg font-semibold">Save</button>' +
-                '</div>' + checksHtml + '</div>';
+        // Build role tab buttons
+        const tabsEl = document.getElementById('rp-role-tabs');
+        tabsEl.innerHTML = allRoles.map((role, i) => {
+            const grad = ROLE_COLORS[i % ROLE_COLORS.length];
+            return `<button onclick="rpSelectRole(${role.id})" id="rp-tab-${role.id}"
+                class="rp-tab px-4 py-2 rounded-xl text-sm font-semibold border border-transparent text-gray-600 hover:bg-gray-100 transition">
+                ${esc(role.name)}
+            </button>`;
         }).join('');
-    } catch (e) { console.error('Role perms load failed:', e); }
+
+        // Select first role by default
+        if (allRoles.length) rpSelectRole(allRoles[0].id);
+
+    } catch (e) {
+        document.getElementById('rp-loading').textContent = 'Failed to load permissions.';
+        console.error('Role perms load failed:', e);
+    }
+}
+
+function rpSelectRole(roleId) {
+    rpActiveRole = roleId;
+    // Update tab styles
+    document.querySelectorAll('.rp-tab').forEach(btn => {
+        btn.classList.remove('bg-royal-600','text-white','border-royal-600','shadow-sm');
+        btn.classList.add('text-gray-600','border-transparent');
+    });
+    const activeTab = document.getElementById('rp-tab-' + roleId);
+    if (activeTab) {
+        activeTab.classList.add('bg-royal-600','text-white','border-royal-600','shadow-sm');
+        activeTab.classList.remove('text-gray-600','border-transparent');
+    }
+
+    const role = allRoles.find(r => r.id == roleId);
+    if (!role) return;
+
+    const rolePerms = role.permissions || [];
+    const rolePermNames = new Set(rolePerms.map(rp => rp.name));
+    const isAdmin = role.name === 'Admin';
+
+    // Group permissions by module
+    const groups = {};
+    allPermissions.forEach(p => {
+        const mod = p.module || p.name.split('.')[0] || 'other';
+        if (!groups[mod]) groups[mod] = [];
+        groups[mod].push(p);
+    });
+
+    // Count totals for header
+    const total = allPermissions.length;
+    const granted = rolePermNames.size;
+
+    let modulesHtml = Object.entries(groups).map(([mod, perms]) => {
+        const meta = MODULE_META[mod] || { icon: '🔹', color: 'bg-gray-50 text-gray-700 border-gray-200' };
+        const modGranted = perms.filter(p => rolePermNames.has(p.name)).length;
+        const allChecked = modGranted === perms.length;
+
+        const toggles = perms.map(p => {
+            const on = isAdmin || rolePermNames.has(p.name);
+            const action = p.name.split('.').slice(1).join('.');
+            return `<div class="flex items-center justify-between py-2 border-b border-gray-50 last:border-0">
+                <span class="text-sm text-gray-700 capitalize">${action}</span>
+                <button type="button" onclick="rpToggle(${role.id}, ${p.id}, this, '${p.name}')" ${isAdmin ? 'disabled' : ''}
+                    data-on="${on ? '1' : '0'}"
+                    class="rp-toggle relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${on ? 'bg-royal-600' : 'bg-gray-200'} ${isAdmin ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}">
+                    <span class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${on ? 'translate-x-6' : 'translate-x-1'}"></span>
+                </button>
+            </div>`;
+        }).join('');
+
+        return `<div class="rounded-xl border ${meta.color} overflow-hidden">
+            <div class="flex items-center justify-between px-4 py-2.5 border-b ${meta.color}">
+                <div class="flex items-center gap-2">
+                    <span class="text-base">${meta.icon}</span>
+                    <span class="text-xs font-bold uppercase tracking-wide">${mod}</span>
+                    <span class="text-xs opacity-60">(${modGranted}/${perms.length})</span>
+                </div>
+                ${!isAdmin ? `<button type="button" onclick="rpToggleModule(${role.id}, ${JSON.stringify(perms.map(p=>p.id))}, ${JSON.stringify(perms.map(p=>p.name))}, this, ${allChecked ? 1 : 0})"
+                    class="text-xs font-semibold underline opacity-70 hover:opacity-100 transition">
+                    ${allChecked ? 'Revoke all' : 'Grant all'}
+                </button>` : ''}
+            </div>
+            <div class="px-4 bg-white">${toggles}</div>
+        </div>`;
+    }).join('');
+
+    document.getElementById('rp-panel').innerHTML = `
+        <div class="flex items-center justify-between mb-5">
+            <div>
+                <h3 class="text-base font-bold text-gray-900">${esc(role.name)}</h3>
+                <p class="text-xs text-gray-400 mt-0.5">${isAdmin ? 'Full access — all permissions always granted' : `${granted} of ${total} permissions granted`}</p>
+            </div>
+            ${!isAdmin ? `<button onclick="saveRolePerms(${role.id})" id="rp-save-${role.id}"
+                class="inline-flex items-center gap-2 px-5 py-2 bg-royal-600 hover:bg-royal-700 text-white text-sm font-semibold rounded-xl shadow-sm transition">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>
+                Save Changes
+            </button>` : '<span class="text-xs text-gray-400 italic">All access — no edits needed</span>'}
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">${modulesHtml}</div>
+    `;
+}
+
+function rpToggle(roleId, permId, btn, permName) {
+    const isOn = btn.dataset.on === '1';
+    const newOn = !isOn;
+    btn.dataset.on = newOn ? '1' : '0';
+    btn.classList.toggle('bg-royal-600', newOn);
+    btn.classList.toggle('bg-gray-200', !newOn);
+    const dot = btn.querySelector('span');
+    dot.classList.toggle('translate-x-6', newOn);
+    dot.classList.toggle('translate-x-1', !newOn);
+    // Update counter in the module header
+    rpRefreshCounts(roleId);
+}
+
+function rpToggleModule(roleId, permIds, permNames, btn, wasAllChecked) {
+    const newState = wasAllChecked ? 0 : 1;
+    permIds.forEach((pid, i) => {
+        const toggle = document.querySelector(`.rp-toggle[onclick*="${pid},"]`);
+        if (toggle && toggle.dataset.on != newState) {
+            rpToggle(roleId, pid, toggle, permNames[i]);
+        }
+    });
+    btn.textContent = newState ? 'Revoke all' : 'Grant all';
+    btn.closest('[onclick]') && (btn.closest('[onclick]').dataset.all = newState);
+    btn.setAttribute('onclick', btn.getAttribute('onclick').replace(wasAllChecked ? ', 1)' : ', 0)', newState ? ', 1)' : ', 0)'));
+}
+
+function rpRefreshCounts(roleId) {
+    // Refresh granted count in header
+    const totalChecked = document.querySelectorAll('.rp-toggle[data-on="1"]').length;
+    const totalAll = allPermissions.length;
+    const subEl = document.querySelector('#rp-panel p.text-xs.text-gray-400');
+    if (subEl) subEl.textContent = `${totalChecked} of ${totalAll} permissions granted`;
 }
 
 async function saveRolePerms(roleId) {
-    const checks = document.querySelectorAll('.rp-check[data-role="' + roleId + '"]:checked');
-    const permIds = Array.from(checks).map(c => parseInt(c.dataset.perm));
+    const btn = document.getElementById('rp-save-' + roleId);
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+
+    const checks = document.querySelectorAll('.rp-toggle[data-on="1"]');
+    const permIds = Array.from(checks).map(c => {
+        const m = c.getAttribute('onclick').match(/rpToggle\(\d+,\s*(\d+)/);
+        return m ? parseInt(m[1]) : null;
+    }).filter(Boolean);
+
     try {
         const res = await fetch(SAPI + '/settings/roles/' + roleId + '/permissions', {
-            method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ permission_ids: permIds })
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ permission_ids: permIds })
         });
         const data = await res.json();
         if (!res.ok || !data.success) throw new Error(data.message || 'Failed');
-        alert('Permissions updated for this role');
-    } catch (err) { alert('Error: ' + err.message); }
+        if (btn) {
+            btn.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg> Saved!';
+            btn.classList.replace('bg-royal-600','bg-emerald-600');
+            btn.classList.replace('hover:bg-royal-700','hover:bg-emerald-700');
+            setTimeout(() => {
+                btn.disabled = false;
+                btn.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg> Save Changes';
+                btn.classList.replace('bg-emerald-600','bg-royal-600');
+                btn.classList.replace('hover:bg-emerald-700','hover:bg-royal-700');
+            }, 2000);
+        }
+        // Refresh allRoles cache
+        const role = allRoles.find(r => r.id == roleId);
+        if (role) {
+            role.permissions = allPermissions.filter(p => permIds.includes(p.id));
+        }
+    } catch (err) {
+        if (btn) { btn.disabled = false; btn.textContent = 'Save Changes'; }
+        alert('Error: ' + err.message);
+    }
 }
 </script>
 
 <style>
 .settings-module .stab-active { border-color: #3344a5; color: #3344a5; }
+/* Role permissions toggles */
+.rp-toggle { flex-shrink: 0; }
+.rp-toggle:focus-visible { outline: 2px solid #3344a5; outline-offset: 2px; }
 </style>
 

@@ -402,6 +402,9 @@ final class ApiController
 
     public function createMember(array $input): void
     {
+        if (!Auth::can('members.create')) {
+            Response::json(['success' => false, 'message' => 'No permission to create members'], 403); return;
+        }
         $required = ['first_name', 'last_name', 'gender', 'phone'];
         foreach ($required as $field) {
             if (empty($input[$field])) {
@@ -492,6 +495,9 @@ final class ApiController
 
     public function updateMember(int $id, array $input): void
     {
+        if (!Auth::can('members.edit')) {
+            Response::json(['success' => false, 'message' => 'No permission to edit members'], 403); return;
+        }
         // 2026-04-07 UPDATE: Expanded updateMember to support 14 new fields for comprehensive member management
         // New fields include: geographic (city_village, country), professional (education_level, job_title),
         // service (church_services, is_doing_service_fully, service_level),
@@ -911,6 +917,9 @@ final class ApiController
 
     public function createEvent(array $input): void
     {
+        if (!Auth::can('events.create')) {
+            Response::json(['success' => false, 'message' => 'No permission to create events'], 403); return;
+        }
         $required = ['title', 'event_type', 'date', 'time', 'location'];
         foreach ($required as $field) {
             if (empty($input[$field])) {
@@ -1005,6 +1014,9 @@ final class ApiController
     {
         $user = Auth::user();
         if (!$user) { Response::json(['success' => false, 'message' => 'Not authenticated'], 401); return; }
+        if (!Auth::can('events.delete')) {
+            Response::json(['success' => false, 'message' => 'No permission to delete events'], 403); return;
+        }
 
         $eventStmt = $this->pdo->prepare('SELECT id FROM `events` WHERE id = :id LIMIT 1');
         $eventStmt->execute([':id' => $eventId]);
@@ -1134,7 +1146,7 @@ final class ApiController
         $attendanceMembers = $attendanceListStmt->fetchAll();
 
         $commStmt = $this->pdo->prepare(
-            'SELECT id, recipient_type, phone, message_text, message_type, provider, delivery_status, sent_at
+            'SELECT id, phone, message_text, message_type, delivery_status, sent_at
              FROM sms_logs
              WHERE event_id = :id
              ORDER BY sent_at DESC, id DESC
@@ -1877,6 +1889,9 @@ final class ApiController
 
     public function recordAttendanceSnapshot(array $input): void
     {
+        if (!Auth::can('attendance.record')) {
+            Response::json(['success' => false, 'message' => 'No permission to record attendance'], 403); return;
+        }
         $this->ensureAttendanceSnapshotsTable();
 
         $required = ['service_date', 'service_name'];
@@ -2230,8 +2245,15 @@ final class ApiController
         $search = trim((string) ($_GET['search'] ?? ''));
         $condition = trim((string) ($_GET['condition'] ?? ''));
         $category = trim((string) ($_GET['category'] ?? ''));
+        $departmentId = trim((string) ($_GET['department_id'] ?? ''));
 
-        $sql = 'SELECT a.id, a.asset_tag, a.name, a.category, a.purchase_date, a.purchase_value,
+        $hasDeptCol = $this->columnExists('asset_assignments', 'assigned_department_id');
+        $deptJoin = $hasDeptCol
+            ? 'LEFT JOIN asset_assignments da ON da.asset_id = a.id AND da.assigned_type = "department" AND da.assigned_to IS NULL LEFT JOIN departments dept ON dept.id = da.assigned_department_id'
+            : '';
+        $deptSelect = $hasDeptCol ? ', da.assigned_department_id, dept.name AS department_name' : ', NULL AS assigned_department_id, NULL AS department_name';
+
+        $sql = "SELECT a.id, a.asset_tag, a.name, a.category, a.purchase_date, a.purchase_value,
                        a.condition_status, a.current_location, a.assigned_to_user_id, a.assigned_event_id,
                        a.warranty_expiry, a.is_active, a.notes,
                        u.full_name AS assigned_user_name,
@@ -2239,18 +2261,20 @@ final class ApiController
                        lm.latest_maintenance_date,
                        lm.latest_next_due_date,
                        lm.latest_maintenance_cost
+                       $deptSelect
                 FROM assets a
                 LEFT JOIN users u ON u.id = a.assigned_to_user_id
                 LEFT JOIN `events` e ON e.id = a.assigned_event_id
+                $deptJoin
                 LEFT JOIN (
                     SELECT ml.asset_id,
                            MAX(ml.maintenance_date) AS latest_maintenance_date,
-                           SUBSTRING_INDEX(GROUP_CONCAT(ml.next_due_date ORDER BY ml.maintenance_date DESC), ",", 1) AS latest_next_due_date,
-                           SUBSTRING_INDEX(GROUP_CONCAT(ml.maintenance_cost ORDER BY ml.maintenance_date DESC), ",", 1) AS latest_maintenance_cost
+                           SUBSTRING_INDEX(GROUP_CONCAT(ml.next_due_date ORDER BY ml.maintenance_date DESC), ',', 1) AS latest_next_due_date,
+                           SUBSTRING_INDEX(GROUP_CONCAT(ml.maintenance_cost ORDER BY ml.maintenance_date DESC), ',', 1) AS latest_maintenance_cost
                     FROM maintenance_logs ml
                     GROUP BY ml.asset_id
                 ) lm ON lm.asset_id = a.id
-                WHERE 1=1';
+                WHERE 1=1";
 
         $params = [];
 
@@ -2272,6 +2296,11 @@ final class ApiController
             $params[':category'] = $category;
         }
 
+        if ($departmentId !== '' && ctype_digit($departmentId) && $hasDeptCol) {
+            $sql .= ' AND da.assigned_department_id = :dept_id';
+            $params[':dept_id'] = (int) $departmentId;
+        }
+
         $sql .= ' ORDER BY a.created_at DESC, a.id DESC LIMIT 500';
 
         $stmt = $this->pdo->prepare($sql);
@@ -2286,6 +2315,9 @@ final class ApiController
 
     public function createAsset(array $input): void
     {
+        if (!Auth::can('assets.create')) {
+            Response::json(['success' => false, 'message' => 'No permission to create assets'], 403); return;
+        }
         $required = ['name', 'category', 'current_location'];
         foreach ($required as $field) {
             if (empty($input[$field])) {
@@ -2351,6 +2383,9 @@ final class ApiController
 
     public function updateAsset(int $assetId, array $input): void
     {
+        if (!Auth::can('assets.edit')) {
+            Response::json(['success' => false, 'message' => 'No permission to edit assets'], 403); return;
+        }
         $allowed = [
             'name', 'category', 'purchase_date', 'purchase_value', 'condition_status', 'current_location',
             'assigned_to_user_id', 'assigned_event_id', 'warranty_expiry', 'is_active', 'notes',
@@ -2472,6 +2507,102 @@ final class ApiController
         ], 201);
     }
 
+    /* ───── Asset Assignment ───── */
+
+    public function assignAsset(int $assetId, array $input): void
+    {
+        if (!Auth::can('assets.edit')) {
+            Response::json(['success' => false, 'message' => 'No permission'], 403); return;
+        }
+        $type = trim((string) ($input['assigned_type'] ?? ''));
+        if (!in_array($type, ['user', 'event', 'department', 'location'], true)) {
+            Response::json(['success' => false, 'message' => 'assigned_type must be user, event, department or location'], 422); return;
+        }
+
+        $user = Auth::user();
+        $actorId = (int) ($user['id'] ?? 0);
+
+        // Close any current open assignment of the same type (or all if requested)
+        $this->pdo->prepare(
+            'UPDATE asset_assignments SET assigned_to = NOW() WHERE asset_id = :aid AND assigned_to IS NULL'
+        )->execute([':aid' => $assetId]);
+
+        $hasDeptCol = $this->columnExists('asset_assignments', 'assigned_department_id');
+
+        $cols = 'asset_id, assigned_type, assigned_user_id, assigned_event_id, assigned_location, assigned_from, assigned_by, notes';
+        $vals = ':aid, :type, :uid, :eid, :loc, NOW(), :by, :notes';
+        $params = [
+            ':aid'   => $assetId,
+            ':type'  => $type,
+            ':uid'   => $type === 'user' && !empty($input['assigned_user_id']) ? (int) $input['assigned_user_id'] : null,
+            ':eid'   => $type === 'event' && !empty($input['assigned_event_id']) ? (int) $input['assigned_event_id'] : null,
+            ':loc'   => $type === 'location' ? trim((string) ($input['assigned_location'] ?? '')) : null,
+            ':by'    => $actorId,
+            ':notes' => trim((string) ($input['notes'] ?? '')),
+        ];
+
+        if ($hasDeptCol) {
+            $cols .= ', assigned_department_id';
+            $vals .= ', :did';
+            $params[':did'] = $type === 'department' && !empty($input['department_id']) ? (int) $input['department_id'] : null;
+        }
+
+        $this->pdo->prepare("INSERT INTO asset_assignments ($cols) VALUES ($vals)")->execute($params);
+
+        // Update assets table quick-assign fields for user/event
+        if ($type === 'user') {
+            $this->pdo->prepare('UPDATE assets SET assigned_to_user_id = :uid, assigned_event_id = NULL WHERE id = :id')
+                ->execute([':uid' => (int) ($input['assigned_user_id'] ?? 0), ':id' => $assetId]);
+        } elseif ($type === 'event') {
+            $this->pdo->prepare('UPDATE assets SET assigned_event_id = :eid, assigned_to_user_id = NULL WHERE id = :id')
+                ->execute([':eid' => (int) ($input['assigned_event_id'] ?? 0), ':id' => $assetId]);
+        } elseif ($type === 'department') {
+            $this->pdo->prepare('UPDATE assets SET assigned_to_user_id = NULL, assigned_event_id = NULL WHERE id = :id')
+                ->execute([':id' => $assetId]);
+        }
+
+        Audit::log($this->pdo, $actorId, 'assets', 'assign', 'asset_assignments', (int) $this->pdo->lastInsertId(), null, $input, 'Asset assigned');
+        Response::json(['success' => true, 'message' => 'Asset assigned successfully']);
+    }
+
+    public function unassignAsset(int $assetId): void
+    {
+        if (!Auth::can('assets.edit')) {
+            Response::json(['success' => false, 'message' => 'No permission'], 403); return;
+        }
+
+        $stmt = $this->pdo->prepare('UPDATE asset_assignments SET assigned_to = NOW() WHERE asset_id = :aid AND assigned_to IS NULL');
+        $stmt->execute([':aid' => $assetId]);
+
+        $this->pdo->prepare('UPDATE assets SET assigned_to_user_id = NULL, assigned_event_id = NULL WHERE id = :id')
+            ->execute([':id' => $assetId]);
+
+        Response::json(['success' => true, 'message' => 'Asset unassigned']);
+    }
+
+    public function listAssetAssignments(int $assetId): void
+    {
+        $hasDeptCol = $this->columnExists('asset_assignments', 'assigned_department_id');
+        $deptJoin = $hasDeptCol ? 'LEFT JOIN departments d ON d.id = aa.assigned_department_id' : '';
+        $deptCol  = $hasDeptCol ? ', d.name AS department_name' : ", NULL AS department_name";
+
+        $stmt = $this->pdo->prepare(
+            "SELECT aa.id, aa.assigned_type, aa.assigned_from, aa.assigned_to, aa.notes,
+                    u.full_name AS user_name, e.title AS event_title,
+                    aa.assigned_location $deptCol,
+                    ab.full_name AS assigned_by_name
+             FROM asset_assignments aa
+             LEFT JOIN users u ON u.id = aa.assigned_user_id
+             LEFT JOIN events e ON e.id = aa.assigned_event_id
+             LEFT JOIN users ab ON ab.id = aa.assigned_by
+             $deptJoin
+             WHERE aa.asset_id = :aid
+             ORDER BY aa.assigned_from DESC"
+        );
+        $stmt->execute([':aid' => $assetId]);
+        Response::json(['success' => true, 'data' => $stmt->fetchAll()]);
+    }
+
     /* ───── Finance ───── */
 
     public function listFinanceEntries(): void
@@ -2494,25 +2625,45 @@ final class ApiController
 
     public function createFinanceEntry(array $input): void
     {
-        $required = ['entry_no', 'entry_date', 'category_id', 'amount', 'payment_method', 'description'];
+        if (!Auth::can('finance.create')) {
+            Response::json(['success' => false, 'message' => 'No permission to create finance entries'], 403); return;
+        }
+
+        $required = ['entry_date', 'category_id', 'amount', 'payment_method', 'description'];
         foreach ($required as $field) {
-            if (empty($input[$field])) {
+            if (!isset($input[$field]) || (string) $input[$field] === '') {
                 Response::json(['success' => false, 'message' => $field . ' is required'], 422);
+                return;
             }
         }
 
         $user = Auth::user();
         if (!$user) {
             Response::json(['success' => false, 'message' => 'Not authenticated'], 401);
+            return;
         }
 
+        // Auto-generate entry_no if not provided
+        $entryNo = trim((string) ($input['entry_no'] ?? ''));
+        if ($entryNo === '') {
+            $seq = (int) $this->pdo->query("SELECT COUNT(*) + 1 FROM finance_entries WHERE entry_date = '{$input['entry_date']}'")->fetchColumn();
+            $entryNo = 'FIN-' . str_replace('-', '', $input['entry_date']) . '-' . str_pad((string) $seq, 3, '0', STR_PAD_LEFT);
+        }
+
+        $hasAccountCol      = $this->columnExists('finance_entries', 'church_account_id');
+        $hasApprovalCol     = $this->columnExists('finance_entries', 'approval_status');
+        $accountCol         = $hasAccountCol ? ', church_account_id' : '';
+        $accountPlaceholder = $hasAccountCol ? ', :church_account_id' : '';
+        $approvalCol        = $hasApprovalCol ? ', approval_status' : '';
+        $approvalPlaceholder = $hasApprovalCol ? ', :approval_status' : '';
+
         $stmt = $this->pdo->prepare(
-            'INSERT INTO finance_entries (entry_no, entry_date, category_id, amount, payment_method, source_type, source_id, event_id, member_id, supplier_id, purchase_order_id, description, recorded_by)
-             VALUES (:entry_no, :entry_date, :category_id, :amount, :payment_method, :source_type, :source_id, :event_id, :member_id, :supplier_id, :purchase_order_id, :description, :recorded_by)'
+            "INSERT INTO finance_entries (entry_no, entry_date, category_id, amount, payment_method, source_type, source_id, event_id, member_id, supplier_id, purchase_order_id, description, recorded_by{$accountCol}{$approvalCol})
+             VALUES (:entry_no, :entry_date, :category_id, :amount, :payment_method, :source_type, :source_id, :event_id, :member_id, :supplier_id, :purchase_order_id, :description, :recorded_by{$accountPlaceholder}{$approvalPlaceholder})"
         );
 
-        $stmt->execute([
-            ':entry_no'          => $input['entry_no'],
+        $params = [
+            ':entry_no'          => $entryNo,
             ':entry_date'        => $input['entry_date'],
             ':category_id'       => (int) $input['category_id'],
             ':amount'            => (float) $input['amount'],
@@ -2525,12 +2676,20 @@ final class ApiController
             ':purchase_order_id' => isset($input['purchase_order_id']) && $input['purchase_order_id'] !== '' ? (int) $input['purchase_order_id'] : null,
             ':description'       => $input['description'],
             ':recorded_by'       => (int) $user['id'],
-        ]);
+        ];
+        if ($hasAccountCol) {
+            $params[':church_account_id'] = isset($input['church_account_id']) && $input['church_account_id'] !== '' ? (int) $input['church_account_id'] : null;
+        }
+        if ($hasApprovalCol) {
+            $params[':approval_status'] = 'pending';
+        }
+
+        $stmt->execute($params);
 
         $id = (int) $this->pdo->lastInsertId();
         Audit::log($this->pdo, (int) $user['id'], 'finance', 'create', 'finance_entries', $id, null, $input, 'Recorded finance entry');
 
-        Response::json(['success' => true, 'message' => 'Finance entry created', 'data' => ['id' => $id]], 201);
+        Response::json(['success' => true, 'message' => 'Finance entry created — awaiting approval', 'data' => ['id' => $id]], 201);
     }
 
     /* ───── Finance Dashboard Stats ───── */
@@ -2584,10 +2743,13 @@ final class ApiController
         )->fetchColumn();
 
         // Pending pledges
-        $pledgeStmt = $this->pdo->query(
-            "SELECT COALESCE(SUM(total_amount - paid_amount), 0) FROM pledges WHERE status IN ('active','overdue')"
-        );
-        $pendingPledges = (float) $pledgeStmt->fetchColumn();
+        $pendingPledges = 0;
+        if ($this->columnExists('pledges', 'id')) {
+            $pledgeStmt = $this->pdo->query(
+                "SELECT COALESCE(SUM(total_amount - paid_amount), 0) FROM pledges WHERE status IN ('active','overdue')"
+            );
+            $pendingPledges = (float) $pledgeStmt->fetchColumn();
+        }
 
         // Category breakdown this month (approved only)
         $catStmt = $this->pdo->prepare(
@@ -2648,6 +2810,39 @@ final class ApiController
              ORDER BY fe.entry_date DESC, fe.id DESC LIMIT 10"
         );
 
+        // Church account balances
+        $accounts = [];
+        if ($this->columnExists('church_accounts', 'id')) {
+            $hasAccountCol = $this->columnExists('finance_entries', 'church_account_id');
+            if ($hasAccountCol) {
+                $acctStmt = $this->pdo->query(
+                    "SELECT ca.id, ca.account_name, ca.account_type, ca.bank_name, ca.opening_balance,
+                            COALESCE(SUM(CASE WHEN fc.category_type='income' AND (fe.approval_status='approved' OR fe.approval_status IS NULL) THEN fe.amount ELSE 0 END), 0) AS total_in,
+                            COALESCE(SUM(CASE WHEN fc.category_type='expense' AND (fe.approval_status='approved' OR fe.approval_status IS NULL) THEN fe.amount ELSE 0 END), 0) AS total_out
+                     FROM church_accounts ca
+                     LEFT JOIN finance_entries fe ON fe.church_account_id = ca.id
+                     LEFT JOIN finance_categories fc ON fc.id = fe.category_id
+                     WHERE ca.is_active = 1
+                     GROUP BY ca.id
+                     ORDER BY ca.account_type, ca.account_name"
+                );
+                foreach ($acctStmt->fetchAll() as $a) {
+                    $a['balance'] = (float) $a['opening_balance'] + (float) $a['total_in'] - (float) $a['total_out'];
+                    $a['total_in'] = (float) $a['total_in'];
+                    $a['total_out'] = (float) $a['total_out'];
+                    $accounts[] = $a;
+                }
+            } else {
+                $acctStmt = $this->pdo->query("SELECT id, account_name, account_type, bank_name, opening_balance FROM church_accounts WHERE is_active = 1 ORDER BY account_type, account_name");
+                foreach ($acctStmt->fetchAll() as $a) {
+                    $a['balance'] = (float) $a['opening_balance'];
+                    $a['total_in'] = 0;
+                    $a['total_out'] = 0;
+                    $accounts[] = $a;
+                }
+            }
+        }
+
         Response::json([
             'success' => true,
             'data' => [
@@ -2664,8 +2859,60 @@ final class ApiController
                 'category_breakdown' => $categoryBreakdown,
                 'trend' => $trend,
                 'recent_entries' => $recentStmt->fetchAll(),
+                'accounts' => $accounts,
             ],
         ]);
+    }
+
+    /* ───── Church Accounts (Bank/Cash/Mobile) ───── */
+
+    public function listChurchAccounts(): void
+    {
+        if (!$this->columnExists('church_accounts', 'id')) {
+            Response::json(['success' => true, 'data' => []]);
+            return;
+        }
+        $rows = $this->pdo->query("SELECT * FROM church_accounts WHERE is_active = 1 ORDER BY account_type, account_name")->fetchAll();
+        Response::json(['success' => true, 'data' => $rows]);
+    }
+
+    public function createChurchAccount(array $input): void
+    {
+        $name = trim((string) ($input['account_name'] ?? ''));
+        if ($name === '') {
+            Response::json(['success' => false, 'message' => 'Account name is required'], 422);
+            return;
+        }
+        $stmt = $this->pdo->prepare(
+            "INSERT INTO church_accounts (account_name, account_type, bank_name, account_number, opening_balance, description)
+             VALUES (:name, :type, :bank, :acct_no, :opening, :desc)"
+        );
+        $stmt->execute([
+            ':name' => $name,
+            ':type' => $input['account_type'] ?? 'bank',
+            ':bank' => trim((string) ($input['bank_name'] ?? '')) ?: null,
+            ':acct_no' => trim((string) ($input['account_number'] ?? '')) ?: null,
+            ':opening' => (float) ($input['opening_balance'] ?? 0),
+            ':desc' => trim((string) ($input['description'] ?? '')) ?: null,
+        ]);
+        Response::json(['success' => true, 'message' => 'Account created', 'data' => ['id' => (int) $this->pdo->lastInsertId()]], 201);
+    }
+
+    public function updateChurchAccount(int $id, array $input): void
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE church_accounts SET account_name=:name, account_type=:type, bank_name=:bank, account_number=:acct_no, opening_balance=:opening, description=:desc WHERE id=:id"
+        );
+        $stmt->execute([
+            ':id' => $id,
+            ':name' => trim((string) ($input['account_name'] ?? '')),
+            ':type' => $input['account_type'] ?? 'bank',
+            ':bank' => trim((string) ($input['bank_name'] ?? '')) ?: null,
+            ':acct_no' => trim((string) ($input['account_number'] ?? '')) ?: null,
+            ':opening' => (float) ($input['opening_balance'] ?? 0),
+            ':desc' => trim((string) ($input['description'] ?? '')) ?: null,
+        ]);
+        Response::json(['success' => true, 'message' => 'Account updated']);
     }
 
     public function financeEntries(): void
@@ -2679,10 +2926,13 @@ final class ApiController
 
         $hasApprovalStatus  = $this->columnExists('finance_entries', 'approval_status');
         $hasRejectionCount  = $this->columnExists('finance_entries', 'rejection_count');
+        $hasRejectionReason = $this->columnExists('finance_entries', 'rejection_reason');
         $hasApprovalCols    = $hasApprovalStatus; // used for WHERE filter below
         $approvalSelect = ($hasApprovalStatus ? 'fe.approval_status' : "'approved' AS approval_status")
                         . ', '
-                        . ($hasRejectionCount ? 'fe.rejection_count' : '0 AS rejection_count');
+                        . ($hasRejectionCount ? 'fe.rejection_count' : '0 AS rejection_count')
+                        . ', '
+                        . ($hasRejectionReason ? 'fe.rejection_reason' : 'NULL AS rejection_reason');
 
         $sql = "SELECT fe.id, fe.entry_no, fe.entry_date, fe.event_id, fe.source_id, fc.name AS category_name, fc.category_type,
                        fe.amount, fe.payment_method, fe.source_type, fe.description, {$approvalSelect},
@@ -2741,62 +2991,97 @@ final class ApiController
         $decision = trim((string) ($input['decision'] ?? ''));
         if (!in_array($decision, ['approved', 'rejected'], true)) {
             Response::json(['success' => false, 'message' => 'Decision must be approved or rejected'], 422);
+            return;
         }
 
         $user = Auth::user();
         if (!$user) {
             Response::json(['success' => false, 'message' => 'Not authenticated'], 401);
+            return;
         }
-        
-        $role = strtolower((string) ($user['role'] ?? ''));
-        if (!str_contains($role, 'admin') && !str_contains($role, 'finance')) {
-            Response::json(['success' => false, 'message' => 'Only Admin or Finance Officer can approve finance entries'], 403);
+        if (!Auth::can('finance.approve')) {
+            Response::json(['success' => false, 'message' => 'No permission to approve finance entries'], 403);
+            return;
+        }
+
+        // Enforce workflow level
+        $approvalLevel = 1;
+        $isLastLevel = true;
+        $nextLevel = $this->getNextApprovalLevel('finance_entry', $id);
+        if ($nextLevel !== null) {
+            if (isset($nextLevel['done'])) {
+                Response::json(['success' => false, 'message' => 'Entry already fully approved at all levels'], 422);
+                return;
+            }
+            $approvalLevel = (int) $nextLevel['level_no'];
+            $isLastLevel   = !empty($nextLevel['is_final']);
+            $isAdmin       = strtolower($user['role'] ?? '') === 'admin';
+            if (!$isAdmin && (int) ($user['role_id'] ?? 0) !== (int) $nextLevel['role_id']) {
+                $rStmt = $this->pdo->prepare('SELECT name FROM roles WHERE id = :rid');
+                $rStmt->execute([':rid' => $nextLevel['role_id']]);
+                $roleName = $rStmt->fetchColumn() ?: ('Role #' . $nextLevel['role_id']);
+                Response::json(['success' => false, 'message' => "Level {$approvalLevel} approval requires {$roleName}"], 403);
+                return;
+            }
         }
 
         $hasApprovalCols    = $this->columnExists('finance_entries', 'approval_status');
         $hasRejectionCount  = $this->columnExists('finance_entries', 'rejection_count');
+        $hasRejectionReason = $this->columnExists('finance_entries', 'rejection_reason');
         $hasBudgetCols      = $this->columnExists('events', 'budget_status');
 
         // Get the entry first to check source
         $approvalColsSelect = ($hasApprovalCols ? ', approval_status' : '')
                             . ($hasRejectionCount ? ', rejection_count' : '');
         $entryStmt = $this->pdo->prepare(
-            "SELECT id, source_type, event_id, amount{$approvalColsSelect}
+            "SELECT id, entry_no, source_type, event_id, amount{$approvalColsSelect}
              FROM finance_entries WHERE id = :id LIMIT 1"
         );
         $entryStmt->execute([':id' => $id]);
         $entry = $entryStmt->fetch();
         if (!$entry) {
             Response::json(['success' => false, 'message' => 'Finance entry not found'], 404);
+            return;
         }
+
+        $rejectionNotes = trim((string) ($input['notes'] ?? ''));
 
         $this->pdo->beginTransaction();
         try {
             // Update finance entry status
             if ($hasApprovalCols) {
-                if ($decision === 'rejected' && $hasRejectionCount) {
-                    $rejCount = ((int)($entry['rejection_count'] ?? 0)) + 1;
-                    $stmt = $this->pdo->prepare(
-                        'UPDATE finance_entries SET approval_status = :status, approved_by = :uid, approved_at = NOW(), rejection_count = :rc WHERE id = :id'
-                    );
-                    $stmt->execute([':status' => $decision, ':uid' => (int) $user['id'], ':id' => $id, ':rc' => $rejCount]);
-                } else {
-                    $stmt = $this->pdo->prepare(
-                        'UPDATE finance_entries SET approval_status = :status, approved_by = :uid, approved_at = NOW() WHERE id = :id'
-                    );
-                    $stmt->execute([':status' => $decision, ':uid' => (int) $user['id'], ':id' => $id]);
+                $effectiveStatus = $decision;
+                if ($decision === 'approved' && !$isLastLevel) {
+                    $effectiveStatus = 'pending'; // Intermediate level — keep pending
                 }
+                $setCols = 'approval_status = :status, approved_by = :uid, approved_at = NOW()';
+                $params  = [':status' => $effectiveStatus, ':uid' => (int) $user['id'], ':id' => $id];
+
+                if ($decision === 'rejected' && $hasRejectionCount) {
+                    $rejCount = ((int) ($entry['rejection_count'] ?? 0)) + 1;
+                    $setCols .= ', rejection_count = :rc';
+                    $params[':rc'] = $rejCount;
+                }
+                if ($decision === 'rejected' && $hasRejectionReason && $rejectionNotes !== '') {
+                    $setCols .= ', rejection_reason = :rr';
+                    $params[':rr'] = $rejectionNotes;
+                }
+                if ($decision === 'approved' && $hasRejectionReason) {
+                    $setCols .= ', rejection_reason = NULL';
+                }
+
+                $stmt = $this->pdo->prepare("UPDATE finance_entries SET {$setCols} WHERE id = :id");
+                $stmt->execute($params);
             } else {
-                // Columns don't exist yet — just update approved_by/at
                 $stmt = $this->pdo->prepare(
                     'UPDATE finance_entries SET approved_by = :uid, approved_at = NOW() WHERE id = :id'
                 );
                 $stmt->execute([':uid' => (int) $user['id'], ':id' => $id]);
             }
 
-            // Cascade to event if this entry came from an event budget
+            // Cascade to event if this entry came from an event budget (only on final approval/rejection)
             $eventId = (int) ($entry['event_id'] ?? 0);
-            if ($entry['source_type'] === 'event' && $eventId > 0 && $hasBudgetCols) {
+            if ($entry['source_type'] === 'event' && $eventId > 0 && $hasBudgetCols && ($decision === 'rejected' || $isLastLevel)) {
                 $budgetStatus = $decision === 'approved' ? 'approved' : 'rejected';
                 $updateEvent = $this->pdo->prepare(
                     'UPDATE `events` SET budget_status = :bs, budget_approved_by = :uid, budget_approved_at = NOW() WHERE id = :eid'
@@ -2808,15 +3093,22 @@ final class ApiController
         } catch (\Exception $e) {
             $this->pdo->rollBack();
             Response::json(['success' => false, 'message' => 'Failed: ' . $e->getMessage()], 500);
+            return;
         }
+
+        // Log approval to approval_logs table
+        $this->logApproval('finance_entry', $id, $decision, (int) $user['id'], $rejectionNotes ?: null, $approvalLevel);
 
         Audit::log($this->pdo, (int) $user['id'], 'finance', $decision, 'finance_entries', $id, null, [
             'decision' => $decision,
             'event_id' => $eventId ?? null,
             'amount' => $entry['amount'] ?? 0,
-        ], "Finance entry $decision");
+            'notes' => $rejectionNotes,
+            'level' => $approvalLevel,
+        ], "Finance entry $decision (L{$approvalLevel})");
 
-        Response::json(['success' => true, 'message' => "Entry $decision successfully"]);
+        $levelMsg = $nextLevel !== null && !$isLastLevel ? " (Level {$approvalLevel}/{$nextLevel['total']})" : '';
+        Response::json(['success' => true, 'message' => "Entry {$entry['entry_no']} $decision successfully{$levelMsg}"]);
     }
 
     /* ───── Pledges (Ahadi) ───── */
@@ -2932,6 +3224,9 @@ final class ApiController
         }
         $user = Auth::user();
         if (!$user) { Response::json(['success' => false, 'message' => 'Not authenticated'], 401); return; }
+        if (!Auth::can('departments.create')) {
+            Response::json(['success' => false, 'message' => 'No permission to create departments'], 403); return;
+        }
 
         $stmt = $this->pdo->prepare(
             'INSERT INTO departments (name, description, head_name, is_active)
@@ -2951,6 +3246,9 @@ final class ApiController
     {
         $user = Auth::user();
         if (!$user) { Response::json(['success' => false, 'message' => 'Not authenticated'], 401); return; }
+        if (!Auth::can('departments.edit')) {
+            Response::json(['success' => false, 'message' => 'No permission to edit departments'], 403); return;
+        }
 
         $fields = [];
         $params = [':id' => $id];
@@ -2973,6 +3271,9 @@ final class ApiController
     {
         $user = Auth::user();
         if (!$user) { Response::json(['success' => false, 'message' => 'Not authenticated'], 401); return; }
+        if (!Auth::can('departments.delete')) {
+            Response::json(['success' => false, 'message' => 'No permission to delete departments'], 403); return;
+        }
         // Soft-delete: just deactivate
         $stmt = $this->pdo->prepare('UPDATE departments SET is_active = 0 WHERE id = :id');
         $stmt->execute([':id' => $id]);
@@ -3048,6 +3349,363 @@ final class ApiController
             Response::json(['success' => true, 'message' => 'Department credentials saved successfully']);
         } catch (\Throwable $e) {
             Response::json(['success' => false, 'message' => 'Error: ' . $e->getMessage()], 500);
+        }
+    }
+
+    /* ───── Admin: Department Overview / Detail ───── */
+
+    public function departmentOverview(int $id): void
+    {
+        try {
+            $stmt = $this->pdo->prepare('SELECT id, name, description, head_name, head_email, is_active, created_at FROM departments WHERE id = :id');
+            $stmt->execute([':id' => $id]);
+            $dept = $stmt->fetch();
+            if (!$dept) { Response::json(['success' => false, 'message' => 'Department not found'], 404); return; }
+
+            $memberCount = 0;
+            $leaderCount = 0;
+            $totalIncome = 0;
+            $totalExpense = 0;
+            $draftReports = 0;
+            $submittedReports = 0;
+
+            if ($this->columnExists('department_members', 'id')) {
+                $r = $this->pdo->prepare('SELECT COUNT(*) FROM department_members WHERE department_id = :id');
+                $r->execute([':id' => $id]);
+                $memberCount = (int) $r->fetchColumn();
+            }
+            if ($this->columnExists('department_leaders', 'id')) {
+                $r = $this->pdo->prepare('SELECT COUNT(*) FROM department_leaders WHERE department_id = :id AND is_active = 1');
+                $r->execute([':id' => $id]);
+                $leaderCount = (int) $r->fetchColumn();
+            }
+            if ($this->columnExists('finance_entries', 'department_id')) {
+                $r = $this->pdo->prepare(
+                    'SELECT SUM(CASE WHEN fc.category_type="income" THEN fe.amount ELSE 0 END) as inc,
+                            SUM(CASE WHEN fc.category_type="expense" THEN fe.amount ELSE 0 END) as exp
+                     FROM finance_entries fe
+                     LEFT JOIN finance_categories fc ON fc.id = fe.category_id
+                     WHERE fe.department_id = :id'
+                );
+                $r->execute([':id' => $id]);
+                $fin = $r->fetch();
+                $totalIncome  = (float) ($fin['inc'] ?? 0);
+                $totalExpense = (float) ($fin['exp'] ?? 0);
+            }
+            if ($this->columnExists('department_reports', 'id')) {
+                $r = $this->pdo->prepare("SELECT status, COUNT(*) as cnt FROM department_reports WHERE department_id = :id GROUP BY status");
+                $r->execute([':id' => $id]);
+                foreach ($r->fetchAll() as $row) {
+                    if ($row['status'] === 'draft')     $draftReports    = (int) $row['cnt'];
+                    if ($row['status'] === 'submitted') $submittedReports = (int) $row['cnt'];
+                }
+            }
+
+            Response::json(['success' => true, 'data' => [
+                'department'       => $dept,
+                'member_count'     => $memberCount,
+                'leader_count'     => $leaderCount,
+                'total_income'     => $totalIncome,
+                'total_expense'    => $totalExpense,
+                'balance'          => $totalIncome - $totalExpense,
+                'draft_reports'    => $draftReports,
+                'submitted_reports'=> $submittedReports,
+            ]]);
+        } catch (\Throwable $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    public function departmentMembers(int $id): void
+    {
+        try {
+            if (!$this->columnExists('department_members', 'id')) {
+                Response::json(['success' => true, 'data' => []]); return;
+            }
+            $stmt = $this->pdo->prepare(
+                'SELECT dm.id, m.id AS member_id, m.first_name, m.last_name, m.phone, m.email,
+                        dm.notes AS role_note, dm.assigned_date
+                 FROM department_members dm
+                 JOIN members m ON m.id = dm.member_id
+                 WHERE dm.department_id = :id
+                 ORDER BY m.first_name, m.last_name'
+            );
+            $stmt->execute([':id' => $id]);
+            Response::json(['success' => true, 'data' => $stmt->fetchAll()]);
+        } catch (\Throwable $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    public function departmentLeaders(int $id): void
+    {
+        try {
+            if (!$this->columnExists('department_leaders', 'id')) {
+                Response::json(['success' => true, 'data' => []]); return;
+            }
+            $stmt = $this->pdo->prepare(
+                'SELECT id, leader_name, leader_type, email, phone, is_active, created_at
+                 FROM department_leaders WHERE department_id = :id ORDER BY leader_type, leader_name'
+            );
+            $stmt->execute([':id' => $id]);
+            Response::json(['success' => true, 'data' => $stmt->fetchAll()]);
+        } catch (\Throwable $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    public function departmentFinance(int $id): void
+    {
+        try {
+            if (!$this->columnExists('finance_entries', 'department_id')) {
+                Response::json(['success' => true, 'data' => [], 'summary' => ['income' => 0, 'expense' => 0, 'balance' => 0]]); return;
+            }
+            $limit  = min((int) ($_GET['limit'] ?? 50), 200);
+            $offset = max((int) ($_GET['offset'] ?? 0), 0);
+            $type   = in_array($_GET['type'] ?? '', ['income','expense'], true) ? $_GET['type'] : null;
+
+            $where = 'WHERE department_id = :id AND deleted_at IS NULL';
+            $params = [':id' => $id];
+            if ($type) { $where .= ' AND type = :type'; $params[':type'] = $type; }
+
+            $stmt = $this->pdo->prepare(
+                "SELECT id, type, category, amount, description, created_at
+                 FROM finance_entries $where ORDER BY created_at DESC LIMIT $limit OFFSET $offset"
+            );
+            $stmt->execute($params);
+            $rows = $stmt->fetchAll();
+
+            $s = $this->pdo->prepare(
+                'SELECT SUM(CASE WHEN type="income" THEN amount ELSE 0 END) as inc,
+                        SUM(CASE WHEN type="expense" THEN amount ELSE 0 END) as exp
+                 FROM finance_entries WHERE department_id = :id AND deleted_at IS NULL'
+            );
+            $s->execute([':id' => $id]);
+            $fin = $s->fetch();
+            $inc = (float)($fin['inc'] ?? 0);
+            $exp = (float)($fin['exp'] ?? 0);
+
+            Response::json(['success' => true, 'data' => $rows,
+                'summary' => ['income' => $inc, 'expense' => $exp, 'balance' => $inc - $exp]]);
+        } catch (\Throwable $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    public function departmentReports(int $id): void
+    {
+        try {
+            if (!$this->columnExists('department_reports', 'id')) {
+                Response::json(['success' => true, 'data' => []]); return;
+            }
+            $status = trim($_GET['status'] ?? '');
+            $where  = 'WHERE dr.department_id = :id';
+            $params = [':id' => $id];
+            if (in_array($status, ['draft','submitted','approved','rejected'], true)) {
+                $where .= ' AND dr.status = :status'; $params[':status'] = $status;
+            }
+            $stmt = $this->pdo->prepare(
+                "SELECT dr.id, dr.title, dr.category, dr.status, dr.report_date,
+                        dr.submitted_at, dr.reviewed_at, dr.review_notes, dr.description,
+                        u.full_name AS reviewed_by_name
+                 FROM department_reports dr
+                 LEFT JOIN users u ON u.id = dr.reviewed_by
+                 $where ORDER BY dr.report_date DESC"
+            );
+            $stmt->execute($params);
+            Response::json(['success' => true, 'data' => $stmt->fetchAll()]);
+        } catch (\Throwable $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    /**
+     * Get weekly financial aggregation for department reports
+     * Calculates income and expenses for the week containing the given date
+     */
+    public function departmentWeeklyFinanceReport(int $id): void
+    {
+        try {
+            if (!$this->columnExists('finance_entries', 'department_id')) {
+                Response::json(['success' => true, 'data' => [
+                    'week_start' => null,
+                    'week_end' => null,
+                    'weekly_income' => 0,
+                    'weekly_expense' => 0,
+                    'weekly_balance' => 0,
+                ]]);
+                return;
+            }
+
+            // Calculate current week (Monday to Friday/Sunday based on today)
+            $today = date('Y-m-d');
+            $weekStart = date('Y-m-d', strtotime('monday this week', strtotime($today)));
+            $weekEnd = date('Y-m-d', strtotime('sunday this week', strtotime($today)));
+
+            // Get weekly aggregates
+            $stmt = $this->pdo->prepare(
+                'SELECT 
+                    SUM(CASE WHEN type="income" THEN amount ELSE 0 END) as weekly_income,
+                    SUM(CASE WHEN type="expense" THEN amount ELSE 0 END) as weekly_expense
+                 FROM finance_entries
+                 WHERE department_id = :id 
+                   AND DATE(created_at) BETWEEN :week_start AND :week_end
+                   AND deleted_at IS NULL'
+            );
+            $stmt->execute([
+                ':id' => $id,
+                ':week_start' => $weekStart,
+                ':week_end' => $weekEnd
+            ]);
+            $result = $stmt->fetch() ?: [];
+            $income = (float)($result['weekly_income'] ?? 0);
+            $expense = (float)($result['weekly_expense'] ?? 0);
+
+            Response::json([
+                'success' => true,
+                'data' => [
+                    'week_start' => $weekStart,
+                    'week_end' => $weekEnd,
+                    'weekly_income' => $income,
+                    'weekly_expense' => $expense,
+                    'weekly_balance' => $income - $expense,
+                ]
+            ]);
+        } catch (\Throwable $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    public function reviewDepartmentReport(int $deptId, int $reportId, array $input): void
+    {
+        try {
+            $user = Auth::user();
+            if (!$user) { Response::json(['success' => false, 'message' => 'Not authenticated'], 401); return; }
+
+            $action = trim((string)($input['action'] ?? ''));
+            if (!in_array($action, ['approve','reject'], true)) {
+                Response::json(['success' => false, 'message' => 'action must be approve or reject'], 422); return;
+            }
+            $status = $action === 'approve' ? 'approved' : 'rejected';
+            $notes  = trim((string)($input['notes'] ?? ''));
+
+            if (!$this->columnExists('department_reports', 'id')) {
+                Response::json(['success' => false, 'message' => 'Table not found'], 500); return;
+            }
+
+            $stmt = $this->pdo->prepare(
+                'UPDATE department_reports SET status = :status, review_notes = :notes,
+                 reviewed_by = :uid, reviewed_at = NOW()
+                 WHERE id = :id AND department_id = :did'
+            );
+            $stmt->execute([':status' => $status, ':notes' => $notes,
+                ':uid' => $user['id'], ':id' => $reportId, ':did' => $deptId]);
+
+            Audit::log($this->pdo, (int)$user['id'], 'departments', $action . '_report', 'department_reports', $reportId,
+                null, $input, ucfirst($action) . 'd department report');
+
+            Response::json(['success' => true, 'message' => 'Report ' . $status]);
+        } catch (\Throwable $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    /* ───── Department Contributions (admin view) ───── */
+
+    public function departmentContributions(int $id): void
+    {
+        try {
+            $user = Auth::user();
+            if (!$user) { Response::json(['success' => false, 'message' => 'Not authenticated'], 401); return; }
+
+            if (!$this->columnExists('department_contributions', 'id')) {
+                Response::json(['success' => true, 'data' => [], 'summary' => []]);
+                return;
+            }
+
+            $method = trim((string)($_GET['method'] ?? ''));
+            $from   = trim((string)($_GET['from']   ?? ''));
+            $to     = trim((string)($_GET['to']     ?? ''));
+
+            $where  = ['c.department_id = :id'];
+            $params = [':id' => $id];
+
+            if ($method && in_array($method, ['cash','mpesa','cheque','bank_transfer','other'], true)) {
+                $where[] = 'c.payment_method = :method';
+                $params[':method'] = $method;
+            }
+            if ($from) { $where[] = 'c.contribution_date >= :from'; $params[':from'] = $from; }
+            if ($to)   { $where[] = 'c.contribution_date <= :to';   $params[':to']   = $to;   }
+
+            $sql = 'SELECT c.id, c.member_id, c.contributor_name, c.amount, c.payment_method,
+                           c.purpose, c.contribution_date, c.recorded_by,
+                           m.first_name, m.last_name
+                    FROM department_contributions c
+                    LEFT JOIN members m ON c.member_id = m.id
+                    WHERE ' . implode(' AND ', $where) . '
+                    ORDER BY c.contribution_date DESC';
+
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute($params);
+            $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+
+            // Build display name
+            foreach ($rows as &$r) {
+                $r['display_name'] = $r['member_id']
+                    ? trim(($r['first_name'] ?? '') . ' ' . ($r['last_name'] ?? ''))
+                    : ($r['contributor_name'] ?? 'Unknown');
+                $r['is_member'] = !empty($r['member_id']);
+            }
+            unset($r);
+
+            // Summary
+            $sumStmt = $this->pdo->prepare(
+                'SELECT SUM(amount) AS total, COUNT(*) AS count,
+                        SUM(CASE WHEN payment_method="cash" THEN amount ELSE 0 END) AS cash,
+                        SUM(CASE WHEN payment_method="mpesa" THEN amount ELSE 0 END) AS mpesa
+                 FROM department_contributions WHERE department_id = :id'
+            );
+            $sumStmt->execute([':id' => $id]);
+            $summary = $sumStmt->fetch(\PDO::FETCH_ASSOC);
+
+            Response::json(['success' => true, 'data' => $rows, 'summary' => $summary]);
+        } catch (\Throwable $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    /* ───── Department Assets assigned (admin view) ───── */
+
+    public function departmentAssets(int $id): void
+    {
+        try {
+            $user = Auth::user();
+            if (!$user) { Response::json(['success' => false, 'message' => 'Not authenticated'], 401); return; }
+
+            // Check column added by migration
+            if (!$this->columnExists('asset_assignments', 'assigned_department_id')) {
+                Response::json(['success' => true, 'data' => []]);
+                return;
+            }
+
+            $stmt = $this->pdo->prepare(
+                'SELECT a.id, a.asset_tag, a.name, a.category, a.condition_status,
+                        a.current_location, a.notes,
+                        aa.assigned_from, aa.notes AS assignment_notes
+                 FROM asset_assignments aa
+                 JOIN assets a ON aa.asset_id = a.id
+                 WHERE aa.assigned_type = "department"
+                   AND aa.assigned_department_id = :id
+                   AND aa.assigned_to IS NULL
+                   AND a.is_active = 1
+                 ORDER BY a.category, a.name'
+            );
+            $stmt->execute([':id' => $id]);
+            $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+
+            Response::json(['success' => true, 'data' => $rows, 'total' => count($rows)]);
+        } catch (\Throwable $e) {
+            Response::json(['success' => false, 'message' => $e->getMessage()], 500);
         }
     }
 
@@ -3191,30 +3849,67 @@ final class ApiController
         $decision = trim((string) ($input['decision'] ?? ''));
         if (!in_array($decision, ['approved', 'rejected'], true)) {
             Response::json(['success' => false, 'message' => 'Decision must be approved or rejected'], 422);
+            return;
         }
         $user = Auth::user();
         if (!$user) {
             Response::json(['success' => false, 'message' => 'Not authenticated'], 401);
+            return;
         }
-        if (!Auth::can('finance.budget.approve')) {
+        if (!Auth::can('finance.approve')) {
             Response::json(['success' => false, 'message' => 'You do not have permission to approve budgets'], 403);
+            return;
         }
 
-        $stmt = $this->pdo->prepare(
-            'UPDATE department_budgets SET status = :st, approved_by = :uid, approved_at = NOW() WHERE id = :id AND status = "submitted"'
-        );
-        $stmt->execute([':st' => $decision, ':uid' => (int) $user['id'], ':id' => $id]);
+        // Enforce workflow level
+        $approvalLevel = 1;
+        $isLastLevel = true;
+        $nextLevel = $this->getNextApprovalLevel('budget', $id);
+        if ($nextLevel !== null) {
+            if (isset($nextLevel['done'])) {
+                Response::json(['success' => false, 'message' => 'Budget already fully approved at all levels'], 422);
+                return;
+            }
+            $approvalLevel = (int) $nextLevel['level_no'];
+            $isLastLevel   = !empty($nextLevel['is_final']);
+            $isAdmin       = strtolower($user['role'] ?? '') === 'admin';
+            if (!$isAdmin && (int) ($user['role_id'] ?? 0) !== (int) $nextLevel['role_id']) {
+                $rStmt = $this->pdo->prepare('SELECT name FROM roles WHERE id = :rid');
+                $rStmt->execute([':rid' => $nextLevel['role_id']]);
+                $roleName = $rStmt->fetchColumn() ?: ('Role #' . $nextLevel['role_id']);
+                Response::json(['success' => false, 'message' => "Level {$approvalLevel} approval requires {$roleName}"], 403);
+                return;
+            }
+        }
 
-        if ($stmt->rowCount() === 0) {
+        // Check budget exists and is still in submitted state
+        $budgetCheck = $this->pdo->prepare('SELECT id FROM department_budgets WHERE id = :id AND status = "submitted" LIMIT 1');
+        $budgetCheck->execute([':id' => $id]);
+        if (!$budgetCheck->fetch()) {
             Response::json(['success' => false, 'message' => 'Budget not found or not in submitted state'], 404);
             return;
         }
 
-        // Log the approval action
-        $this->logApproval('budget', $id, $decision, (int) $user['id'], $input['notes'] ?? null);
+        // Update status only on final-level approval or rejection
+        if ($decision === 'rejected' || ($decision === 'approved' && $isLastLevel)) {
+            $effectiveStatus = $decision === 'approved' ? 'approved' : 'rejected';
+            $this->pdo->prepare(
+                'UPDATE department_budgets SET status = :st, approved_by = :uid, approved_at = NOW() WHERE id = :id'
+            )->execute([':st' => $effectiveStatus, ':uid' => (int) $user['id'], ':id' => $id]);
+        }
+        // Intermediate approval: status stays 'submitted', tracked in approval_logs
 
-        Audit::log($this->pdo, (int) $user['id'], 'finance', "budget_$decision", 'department_budgets', $id, null, ['decision' => $decision], "Budget $decision");
-        Response::json(['success' => true, 'message' => "Budget $decision"]);
+        // Log the approval action
+        $this->logApproval('budget', $id, $decision, (int) $user['id'], $input['notes'] ?? null, $approvalLevel);
+
+        Audit::log($this->pdo, (int) $user['id'], 'finance', "budget_$decision", 'department_budgets', $id, null, [
+            'decision' => $decision, 'level' => $approvalLevel
+        ], "Budget $decision (L{$approvalLevel})");
+
+        $levelMsg = $nextLevel !== null && !$isLastLevel && $decision === 'approved'
+            ? " (Level {$approvalLevel}/{$nextLevel['total']} — awaiting next level)"
+            : '';
+        Response::json(['success' => true, 'message' => "Budget $decision{$levelMsg}"]);
     }
 
     /* ───── Budget Expense Items ───── */
@@ -3398,7 +4093,7 @@ final class ApiController
 
                 $month = $budget['fiscal_month'];
                 $entryDate = $month . '-01';
-                $entryNo   = 'BDGT-' . str_replace('-', '', $month) . '-' . str_pad($id, 3, '0', STR_PAD_LEFT);
+                $entryNo   = 'BDGT-' . str_replace('-', '', $month) . '-' . str_pad((string) $id, 3, '0', STR_PAD_LEFT);
                 $desc = 'Budget Expenses: ' . $budget['department'] . ' (' . $month . ')'
                       . ($closingNotes ? ' — ' . $closingNotes : '')
                       . ' [Used: TZS ' . number_format($totalUsed, 0) . ' / Budget: TZS ' . number_format($plannedAmount, 0) . ']';
@@ -3497,6 +4192,56 @@ final class ApiController
         } catch (\Throwable $e) { /* table may not exist yet */ }
     }
 
+    /**
+     * Determine the next required approval level for a workflow entity.
+     * Returns null if no workflow configured (fallback to permission-only).
+     * Returns ['done'=>true] if all levels completed.
+     * Returns ['level_no'=>L, 'role_id'=>R, 'total'=>N, 'is_final'=>bool] for next level.
+     */
+    private function getNextApprovalLevel(string $workflowType, int $entityId): ?array
+    {
+        if (!$this->tableExists('approval_workflows')) return null;
+
+        $stmt = $this->pdo->prepare(
+            'SELECT level_no, role_id FROM approval_workflows WHERE workflow_type = :wt AND is_active = 1 ORDER BY level_no ASC'
+        );
+        $stmt->execute([':wt' => $workflowType]);
+        $levels = $stmt->fetchAll();
+        if (empty($levels)) return null;
+
+        $total = count($levels);
+
+        // Only count approvals after the last rejection (handles resubmission)
+        $lastReject = $this->pdo->prepare(
+            "SELECT MAX(acted_at) FROM approval_logs WHERE entity_type = :et AND entity_id = :eid AND action = 'rejected'"
+        );
+        $lastReject->execute([':et' => $workflowType, ':eid' => $entityId]);
+        $lastRejectTime = $lastReject->fetchColumn();
+
+        $sql = "SELECT DISTINCT level_no FROM approval_logs WHERE entity_type = :et AND entity_id = :eid AND action = 'approved'";
+        $params = [':et' => $workflowType, ':eid' => $entityId];
+        if ($lastRejectTime) {
+            $sql .= ' AND acted_at > :lr';
+            $params[':lr'] = $lastRejectTime;
+        }
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        $completed = array_map('intval', array_column($stmt->fetchAll(), 'level_no'));
+
+        foreach ($levels as $i => $lv) {
+            if (!in_array((int) $lv['level_no'], $completed, true)) {
+                return [
+                    'level_no' => (int) $lv['level_no'],
+                    'role_id'  => (int) $lv['role_id'],
+                    'total'    => $total,
+                    'is_final' => ($i === $total - 1),
+                ];
+            }
+        }
+
+        return ['done' => true, 'total' => $total];
+    }
+
     /** Get approval history for an entity */
     public function getApprovalHistory(string $entityType, int $entityId): void
     {
@@ -3568,7 +4313,7 @@ final class ApiController
     {
         $user = Auth::user();
         if (!$user) { Response::json(['success' => false, 'message' => 'Not authenticated'], 401); return; }
-        if (!Auth::can('procurement.request.create')) {
+        if (!Auth::can('procurement.create')) {
             Response::json(['success' => false, 'message' => 'No permission to create procurement requests'], 403); return;
         }
 
@@ -3699,7 +4444,7 @@ final class ApiController
     {
         $user = Auth::user();
         if (!$user) { Response::json(['success' => false, 'message' => 'Not authenticated'], 401); return; }
-        if (!Auth::can('procurement.request.approve')) {
+        if (!Auth::can('procurement.approve')) {
             Response::json(['success' => false, 'message' => 'No permission to approve procurement requests'], 403); return;
         }
 
@@ -3709,6 +4454,25 @@ final class ApiController
             Response::json(['success' => false, 'message' => 'Decision must be approved or rejected'], 422); return;
         }
 
+        // Enforce workflow level
+        $approvalLevel = 1;
+        $isLastLevel = true;
+        $nextLevel = $this->getNextApprovalLevel('procurement', $id);
+        if ($nextLevel !== null) {
+            if (isset($nextLevel['done'])) {
+                Response::json(['success' => false, 'message' => 'Request already fully approved at all levels'], 422); return;
+            }
+            $approvalLevel = (int) $nextLevel['level_no'];
+            $isLastLevel   = !empty($nextLevel['is_final']);
+            $isAdmin       = strtolower($user['role'] ?? '') === 'admin';
+            if (!$isAdmin && (int) ($user['role_id'] ?? 0) !== (int) $nextLevel['role_id']) {
+                $rStmt = $this->pdo->prepare('SELECT name FROM roles WHERE id = :rid');
+                $rStmt->execute([':rid' => $nextLevel['role_id']]);
+                $roleName = $rStmt->fetchColumn() ?: ('Role #' . $nextLevel['role_id']);
+                Response::json(['success' => false, 'message' => "Level {$approvalLevel} approval requires {$roleName}"], 403); return;
+            }
+        }
+
         $pr = $this->pdo->prepare('SELECT * FROM purchase_requests WHERE id = :id AND status = "submitted" LIMIT 1');
         $pr->execute([':id' => $id]);
         $pr = $pr->fetch();
@@ -3716,8 +4480,8 @@ final class ApiController
 
         $this->pdo->beginTransaction();
         try {
-            if ($decision === 'approved') {
-                // Reserve the amount from the budget
+            if ($decision === 'approved' && $isLastLevel) {
+                // Final level — reserve budget and mark approved
                 $budgetId = (int) $pr['budget_id'];
                 if ($budgetId > 0) {
                     $this->pdo->prepare(
@@ -3728,17 +4492,23 @@ final class ApiController
                 $this->pdo->prepare(
                     'UPDATE purchase_requests SET status = "approved", approved_by = :uid, approved_at = NOW(), rejection_reason = NULL WHERE id = :id'
                 )->execute([':uid' => (int) $user['id'], ':id' => $id]);
-            } else {
+            } elseif ($decision === 'rejected') {
                 $this->pdo->prepare(
                     'UPDATE purchase_requests SET status = "rejected", approved_by = :uid, approved_at = NOW(), rejection_reason = :reason WHERE id = :id'
                 )->execute([':uid' => (int) $user['id'], ':id' => $id, ':reason' => $notes]);
             }
+            // Intermediate approval: status stays 'submitted', tracked in approval_logs
 
-            $this->logApproval('procurement', $id, $decision, (int) $user['id'], $notes);
-            Audit::log($this->pdo, (int) $user['id'], 'procurement', "request_$decision", 'purchase_requests', $id, null, ['decision' => $decision], "PR $decision");
+            $this->logApproval('procurement', $id, $decision, (int) $user['id'], $notes, $approvalLevel);
+            Audit::log($this->pdo, (int) $user['id'], 'procurement', "request_$decision", 'purchase_requests', $id, null, [
+                'decision' => $decision, 'level' => $approvalLevel
+            ], "PR $decision (L{$approvalLevel})");
 
             $this->pdo->commit();
-            Response::json(['success' => true, 'message' => "Request $decision"]);
+            $levelMsg = $nextLevel !== null && !$isLastLevel && $decision === 'approved'
+                ? " (Level {$approvalLevel}/{$nextLevel['total']} — awaiting next level)"
+                : '';
+            Response::json(['success' => true, 'message' => "Request $decision{$levelMsg}"]);
         } catch (\Throwable $e) {
             $this->pdo->rollBack();
             Response::json(['success' => false, 'message' => 'Failed: ' . $e->getMessage()], 500);
@@ -3750,7 +4520,7 @@ final class ApiController
     {
         $user = Auth::user();
         if (!$user) { Response::json(['success' => false, 'message' => 'Not authenticated'], 401); return; }
-        if (!Auth::can('procurement.po.complete')) {
+        if (!Auth::can('procurement.complete')) {
             Response::json(['success' => false, 'message' => 'No permission to mark purchases'], 403); return;
         }
 
@@ -4063,11 +4833,16 @@ final class ApiController
         $status     = trim((string) ($_GET['status'] ?? ''));
         $department = trim((string) ($_GET['department'] ?? ''));
 
+        // Set default date range if not provided
+        if (empty($dateFrom)) { $dateFrom = date('Y-m-d', strtotime('-6 weeks')); }
+        if (empty($dateTo))   { $dateTo = date('Y-m-d'); }
+
         // ── 1. Budgets with full financial picture ──
         $sql = "SELECT
                     db.id AS budget_id,
                     db.department,
-                    db.fiscal_month,
+                    DATE(COALESCE(db.created_at, NOW())) as budget_date,
+                    DATE_FORMAT(DATE(COALESCE(db.created_at, NOW())), '%Y-W%v') as week_label,
                     db.planned_amount AS budget_requested,
                     db.planned_amount AS budget_approved,
                     COALESCE(db.actual_amount, 0) AS total_expenses,
@@ -4098,11 +4873,11 @@ final class ApiController
         $params = [];
 
         if ($dateFrom !== '') {
-            $sql .= " AND db.fiscal_month >= :df";
+            $sql .= " AND DATE(COALESCE(db.created_at, NOW())) >= :df";
             $params[':df'] = $dateFrom;
         }
         if ($dateTo !== '') {
-            $sql .= " AND db.fiscal_month <= :dt";
+            $sql .= " AND DATE(COALESCE(db.created_at, NOW())) <= :dt";
             $params[':dt'] = $dateTo;
         }
         if ($eventId !== '') {
@@ -4118,7 +4893,7 @@ final class ApiController
             $params[':dept'] = $department;
         }
 
-        $sql .= " ORDER BY db.fiscal_month DESC, db.department";
+        $sql .= " ORDER BY budget_date DESC, db.department";
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
@@ -4159,16 +4934,17 @@ final class ApiController
         );
         $events = $evtStmt->fetchAll();
 
-        // ── 4. Monthly trend (last 6 months) ──
+        // ── 4. Weekly trend (last 6 weeks) ──
         $trendStmt = $this->pdo->query(
-            "SELECT db.fiscal_month,
+            "SELECT DATE_FORMAT(DATE(COALESCE(db.created_at, NOW())), '%Y-W%v') as week_label,
+                    MIN(DATE(COALESCE(db.created_at, NOW()))) as week_start,
                     SUM(db.planned_amount) AS approved,
                     SUM(COALESCE(db.actual_amount, 0)) AS spent,
                     SUM(COALESCE(db.reserved_amount, 0)) AS reserved
              FROM department_budgets db
              WHERE db.status NOT IN ('draft','rejected')
-             GROUP BY db.fiscal_month
-             ORDER BY db.fiscal_month DESC
+             GROUP BY YEARWEEK(COALESCE(db.created_at, NOW()))
+             ORDER BY week_start DESC
              LIMIT 6"
         );
         $trend = array_reverse($trendStmt->fetchAll());
@@ -4186,10 +4962,10 @@ final class ApiController
         }
         if ($dateFrom !== '') {
             $feSql .= " AND fe.entry_date >= :fdf";
-            $feParams[':fdf'] = $dateFrom . '-01';
+            $feParams[':fdf'] = $dateFrom;
         }
         if ($dateTo !== '') {
-            $feSql .= " AND fe.entry_date <= LAST_DAY(STR_TO_DATE(CONCAT(:fdt, '-01'), '%Y-%m-%d'))";
+            $feSql .= " AND fe.entry_date <= :fdt";
             $feParams[':fdt'] = $dateTo;
         }
         $feStmt = $this->pdo->prepare($feSql);
@@ -4224,10 +5000,14 @@ final class ApiController
         $status     = trim((string) ($_GET['status'] ?? ''));
         $department = trim((string) ($_GET['department'] ?? ''));
 
+        // Set default date range if not provided
+        if (empty($dateFrom)) { $dateFrom = date('Y-m-d', strtotime('-6 weeks')); }
+        if (empty($dateTo))   { $dateTo = date('Y-m-d'); }
+
         $sql = "SELECT
                     db.department,
                     COALESCE(ev.title, '—') AS event_name,
-                    db.fiscal_month,
+                    DATE_FORMAT(DATE(COALESCE(db.created_at, NOW())), '%Y-W%v') as week_label,
                     db.planned_amount AS budget_requested,
                     db.planned_amount AS budget_approved,
                     COALESCE(db.actual_amount, 0) AS total_expenses,
@@ -4240,12 +5020,12 @@ final class ApiController
                 LEFT JOIN events ev ON ev.id = db.event_id
                 WHERE db.status NOT IN ('draft')";
         $params = [];
-        if ($dateFrom !== '') { $sql .= " AND db.fiscal_month >= :df"; $params[':df'] = $dateFrom; }
-        if ($dateTo !== '')   { $sql .= " AND db.fiscal_month <= :dt"; $params[':dt'] = $dateTo; }
+        if ($dateFrom !== '') { $sql .= " AND DATE(COALESCE(db.created_at, NOW())) >= :df"; $params[':df'] = $dateFrom; }
+        if ($dateTo !== '')   { $sql .= " AND DATE(COALESCE(db.created_at, NOW())) <= :dt"; $params[':dt'] = $dateTo; }
         if ($eventId !== '')  { $sql .= " AND db.event_id = :eid"; $params[':eid'] = (int) $eventId; }
         if ($status !== '')   { $sql .= " AND db.status = :st"; $params[':st'] = $status; }
         if ($department !== '') { $sql .= " AND db.department = :dept"; $params[':dept'] = $department; }
-        $sql .= " ORDER BY db.fiscal_month DESC, db.department";
+        $sql .= " ORDER BY COALESCE(db.created_at, NOW()) DESC, db.department";
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($params);
@@ -4259,13 +5039,13 @@ final class ApiController
         $out = fopen('php://output', 'w');
         // BOM for Excel UTF-8
         fwrite($out, "\xEF\xBB\xBF");
-        fputcsv($out, ['Department', 'Event', 'Month', 'Budget Requested (TZS)', 'Budget Approved (TZS)', 'Total Expenses (TZS)', 'Reserved (TZS)', 'Remaining (TZS)', 'Status', 'Procurement Requests', 'Description']);
+        fputcsv($out, ['Department', 'Event', 'Week', 'Budget Requested (TZS)', 'Budget Approved (TZS)', 'Total Expenses (TZS)', 'Reserved (TZS)', 'Remaining (TZS)', 'Status', 'Procurement Requests', 'Description']);
 
         foreach ($rows as $r) {
             fputcsv($out, [
                 $r['department'],
                 $r['event_name'],
-                $r['fiscal_month'],
+                $r['week_label'],
                 number_format((float) $r['budget_requested'], 2, '.', ''),
                 number_format((float) $r['budget_approved'], 2, '.', ''),
                 number_format((float) $r['total_expenses'], 2, '.', ''),
@@ -4287,6 +5067,24 @@ final class ApiController
 
         fclose($out);
         exit;
+    }
+
+    /**
+     * Attendance Report Dashboard - Demographics
+     * GET /api/v1/reports/attendance
+     */
+    public function attendanceReport(): void
+    {
+        Response::json(['success' => false, 'message' => 'Attendance reports have been removed'], 404);
+    }
+
+    /**
+     * Export Attendance Report as CSV
+     * GET /api/v1/reports/attendance/export/csv
+     */
+    public function exportAttendanceReportCsv(): void
+    {
+        Response::json(['success' => false, 'message' => 'Attendance reports have been removed'], 404);
     }
 
     /* ───── Fallback ───── */
@@ -4693,8 +5491,9 @@ final class ApiController
             Response::json(['success' => false, 'message' => 'Not authenticated'], 401);
             return;
         }
-
-        $messageText = trim((string) ($input['message'] ?? ''));
+        if (!Auth::can('communication.send')) {
+            Response::json(['success' => false, 'message' => 'No permission to send messages'], 403); return;
+        }
         $recipientType = trim((string) ($input['recipient_type'] ?? 'all'));
         $recipientIds = $input['recipient_ids'] ?? [];
 

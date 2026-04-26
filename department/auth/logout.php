@@ -35,6 +35,6 @@ if (isDepartmentLoggedIn()) {
 // Destroy session
 destroyDepartmentSession();
 
-// Redirect to login page
-header('Location: login.php');
+// Redirect to main unified login
+header('Location: /Cmain/public/');
 exit;

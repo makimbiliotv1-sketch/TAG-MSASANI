@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS department_reports (
   title VARCHAR(255) NOT NULL,
   description LONGTEXT NOT NULL,
   report_date DATE NOT NULL,
-  category VARCHAR(50) NOT NULL COMMENT 'e.g., Monthly, Activity, Finance, Other',
+  category VARCHAR(50) NOT NULL COMMENT 'e.g., Weekly, Monthly, Activity, Finance, Quarterly, Annual, Event, Other',
   status ENUM('draft','submitted','approved','rejected') NOT NULL DEFAULT 'draft',
   submitted_at DATETIME NULL,
   reviewed_by BIGINT UNSIGNED NULL COMMENT 'Admin user who reviewed',

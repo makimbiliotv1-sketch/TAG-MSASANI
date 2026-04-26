@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Core\Auth;
 use App\Core\Response;
 use PDO;
 
@@ -59,16 +60,50 @@ final class PageController
         ]);
     }
 
+    public function departmentDetail(int $deptId): void
+    {
+        Response::view('pages/department_view.php', [
+            'title' => 'Department Detail',
+            'page'  => 'departments',
+            'deptId' => $deptId,
+            'themeVerse' => $this->resolveThemeVerse(),
+        ]);
+    }
+
     public function module(string $module): void
     {
-        $allowed = ['members', 'events', 'attendance', 'finance', 'procurement', 'assets', 'communication', 'reports', 'settings'];
+        $allowed = ['members', 'departments', 'events', 'attendance', 'finance', 'procurement', 'assets', 'communication', 'reports', 'settings'];
         if (!in_array($module, $allowed, true)) {
             Response::view('pages/404.php', ['title' => 'Not Found', 'page' => '404']);
             return;
         }
 
+        // Permission guard: map each module to the required permission
+        $modulePermissions = [
+            'members'       => 'members.view',
+            'departments'   => 'departments.view',
+            'events'        => 'events.view',
+            'attendance'    => 'attendance.view',
+            'finance'       => 'finance.view',
+            'procurement'   => 'procurement.view',
+            'assets'        => 'assets.view',
+            'communication' => 'communication.view',
+            'reports'       => 'reports.view',
+            'settings'      => 'settings.manage',
+        ];
+        if (isset($modulePermissions[$module]) && !Auth::can($modulePermissions[$module])) {
+            http_response_code(403);
+            Response::view('pages/403.php', [
+                'title'      => 'Access Denied',
+                'page'       => $module,
+                'themeVerse' => $this->resolveThemeVerse(),
+            ]);
+            return;
+        }
+
         $titles = [
             'members'       => 'Members',
+            'departments'   => 'Departments',
             'events'        => 'Events',
             'attendance'    => 'Attendance',
             'finance'       => 'Finance',

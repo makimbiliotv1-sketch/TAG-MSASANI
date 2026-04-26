@@ -1,31 +1,12 @@
 <?php
 /**
  * Department Session Management
- * 
- * Handles session initialization and management for Department Heads.
- * Session data structure:
- *  $_SESSION['department_id']
- *  $_SESSION['head_name']
- *  $_SESSION['head_email']
+ * Uses the same session as the main app (church_cms_session)
+ * so a single login works for both admin and department.
  */
 
-// Start session if not already started
 if (session_status() === PHP_SESSION_NONE) {
-    // Set session name BEFORE starting session
-    session_name('DEPT_SESSID');
-    
-    // Set secure cookie settings
-    $isHttps = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
-    session_set_cookie_params([
-        'lifetime' => 3600, // 1 hour
-        'path' => '/Cmain/department',
-        'domain' => $_SERVER['HTTP_HOST'] ?? '',
-        'secure' => $isHttps,
-        'httponly' => true,
-        'samesite' => 'Lax'
-    ]);
-    
-    // NOW start the session
+    session_name('church_cms_session');
     session_start();
 }
 
@@ -53,7 +34,7 @@ function getCurrentDepartmentId() {
  * @return string|null Head name or null if not logged in
  */
 function getCurrentHeadName() {
-    return $_SESSION['head_name'] ?? null;
+    return $_SESSION['head_name'] ?? $_SESSION['department_name'] ?? null;
 }
 
 /**

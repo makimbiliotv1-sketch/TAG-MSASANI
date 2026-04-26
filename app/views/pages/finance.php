@@ -56,34 +56,37 @@
             <form id="entry-form" class="space-y-4">
                 <div class="grid grid-cols-2 gap-4">
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Entry No</label>
-                        <input name="entry_no" id="entry-no-input" placeholder="Auto" class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-primary-500">
-                    </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Date</label>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Date <span class="text-red-500">*</span></label>
                         <input type="date" name="entry_date" required class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-primary-500">
                     </div>
-                </div>
-                <div class="grid grid-cols-2 gap-4">
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Category</label>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Category <span class="text-red-500">*</span></label>
                         <select name="category_id" id="entry-category" required class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-primary-500">
                             <option value="">Loading...</option>
                         </select>
                     </div>
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Amount (TZS)</label>
-                        <input name="amount" type="number" step="0.01" min="0" placeholder="0.00" required class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-primary-500">
-                    </div>
                 </div>
                 <div class="grid grid-cols-2 gap-4">
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Payment Method</label>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Amount (TZS) <span class="text-red-500">*</span></label>
+                        <input name="amount" type="number" step="0.01" min="0" placeholder="0.00" required class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-primary-500">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Payment Method <span class="text-red-500">*</span></label>
                         <select name="payment_method" required class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-primary-500">
                             <option value="">Select...</option>
                             <option value="cash">Cash</option>
                             <option value="mobile_money">Mobile Money</option>
                             <option value="bank_transfer">Bank Transfer</option>
+                            <option value="cheque">Cheque</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Church Account</label>
+                        <select name="church_account_id" id="entry-account" class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-primary-500">
+                            <option value="">Select account...</option>
                         </select>
                     </div>
                     <div>
@@ -94,12 +97,13 @@
                     </div>
                 </div>
                 <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Description <span class="text-red-500">*</span></label>
                     <input name="description" placeholder="Brief description..." required class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm focus:ring-2 focus:ring-primary-500">
                 </div>
+                <p class="text-xs text-gray-400">Entry number will be generated automatically.</p>
                 <div class="flex justify-end gap-3 pt-2">
                     <button type="button" onclick="closeModal('entry-modal')" class="px-4 py-2.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-xl">Cancel</button>
-                    <button type="submit" class="px-6 py-2.5 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-xl shadow-sm">Save</button>
+                    <button type="submit" id="entry-submit-btn" class="px-6 py-2.5 text-sm font-semibold text-white bg-primary-600 hover:bg-primary-700 rounded-xl shadow-sm">Save Entry</button>
                 </div>
             </form>
         </div>
@@ -330,9 +334,12 @@
 
 <script>
 const API = BASE_URL + '/api/v1';
+const CURRENT_USER_ROLE_ID = <?= (int) ($_SESSION['user']['role_id'] ?? 0) ?>;
+const CURRENT_USER_ROLE = '<?= strtolower(htmlspecialchars($_SESSION['user']['role'] ?? '', ENT_QUOTES)) ?>';
 let categories = [];
 let trendChart = null, categoryChart = null;
 let activeBudgetReviewEventId = null;
+let approvalWorkflows = {}; // workflow_type -> [{level_no, role_id, role_name}]
 
 function fmt(n) { return 'TZS ' + Number(n||0).toLocaleString('en-US', {minimumFractionDigits: 0}); }
 function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
@@ -459,19 +466,43 @@ function buildMonthSelector() {
 }
 
 // ─── Load Categories & Members ───
+function canUserApproveType(workflowType) {
+    const wf = approvalWorkflows[workflowType] || [];
+    if (!wf.length) return { canApprove: true, levelInfo: '' };
+    const isAdmin = CURRENT_USER_ROLE === 'admin';
+    if (isAdmin) return { canApprove: true, levelInfo: '' };
+    const matchedLevel = wf.find(l => l.role_id === CURRENT_USER_ROLE_ID);
+    return {
+        canApprove: !!matchedLevel,
+        levelInfo: wf.length > 1 ? wf.map(l => 'L' + l.level_no + ': ' + l.role_name).join(' \u2192 ') : ''
+    };
+}
+
 async function loadMeta() {
     try {
-        const [catRes, memRes, deptRes, evtRes] = await Promise.all([
+        const [catRes, memRes, deptRes, evtRes, acctRes, wfRes] = await Promise.all([
             fetch(API + '/finance/categories'),
             fetch(API + '/members?status=active'),
             fetch(API + '/departments?active=1'),
-            fetch(API + '/events')
+            fetch(API + '/events'),
+            fetch(API + '/finance/accounts'),
+            fetch(API + '/settings/approval-workflows')
         ]);
         const catData  = await catRes.json();
         const memData  = await memRes.json();
         const deptData = await deptRes.json();
         const evtData  = await evtRes.json();
+        const acctData = await acctRes.json();
+        const wfData   = await wfRes.json();
         categories = catData.data || [];
+
+        // Parse workflow config
+        if (wfData.success && wfData.data) {
+            wfData.data.forEach(w => {
+                if (!approvalWorkflows[w.workflow_type]) approvalWorkflows[w.workflow_type] = [];
+                approvalWorkflows[w.workflow_type].push({ level_no: +w.level_no, role_id: +w.role_id, role_name: w.role_name });
+            });
+        }
 
         const catSel = document.getElementById('entry-category');
         catSel.innerHTML = '<option value="">Select category...</option>';
@@ -527,6 +558,17 @@ async function loadMeta() {
                 s.innerHTML += '<option value="' + m.id + '">' + m.first_name + ' ' + m.last_name + ' (' + m.member_code + ')</option>';
             });
         });
+
+        // Populate church accounts dropdown in entry form
+        const acctSel = document.getElementById('entry-account');
+        if (acctSel) {
+            const accounts = acctData.data || [];
+            acctSel.innerHTML = '<option value="">Select account...</option>';
+            const icons = { cash: '💵', bank: '🏦', mobile_money: '📱' };
+            accounts.forEach(a => {
+                acctSel.innerHTML += '<option value="' + a.id + '">' + (icons[a.account_type] || '') + ' ' + a.account_name + (a.bank_name ? ' (' + a.bank_name + ')' : '') + '</option>';
+            });
+        }
     } catch (e) { console.error('Meta load failed:', e); }
 }
 
@@ -621,6 +663,45 @@ async function loadOverview() {
 
         renderTrendChart(d.trend);
         renderCategoryChart(d.category_breakdown);
+
+        // ── Church Account Balances ──
+        const acctSection = document.getElementById('accounts-section');
+        const acctGrid    = document.getElementById('accounts-grid');
+        const acctTotal   = document.getElementById('total-church-balance');
+        const accounts    = d.accounts || [];
+        if (accounts.length > 0) {
+            acctSection.classList.remove('hidden');
+            let totalBal = 0;
+            const typeIcons = { cash: '💵', bank: '🏦', mobile_money: '📱' };
+            const typeColors = {
+                cash: 'from-emerald-50 to-emerald-100 border-emerald-200',
+                bank: 'from-blue-50 to-blue-100 border-blue-200',
+                mobile_money: 'from-purple-50 to-purple-100 border-purple-200'
+            };
+            acctGrid.innerHTML = accounts.map(a => {
+                const bal = parseFloat(a.balance) || 0;
+                totalBal += bal;
+                const colors = typeColors[a.account_type] || 'from-gray-50 to-gray-100 border-gray-200';
+                const icon = typeIcons[a.account_type] || '💰';
+                return '<div class="bg-gradient-to-br ' + colors + ' border rounded-2xl p-4">' +
+                    '<div class="flex items-center justify-between mb-2">' +
+                        '<span class="text-lg">' + icon + '</span>' +
+                        '<span class="text-[10px] font-semibold uppercase tracking-wide text-gray-400">' + (a.account_type || '').replace('_', ' ') + '</span>' +
+                    '</div>' +
+                    '<p class="text-sm font-semibold text-gray-800 truncate">' + a.account_name + '</p>' +
+                    (a.bank_name ? '<p class="text-xs text-gray-500">' + a.bank_name + '</p>' : '') +
+                    '<p class="text-lg font-extrabold mt-2 ' + (bal >= 0 ? 'text-emerald-700' : 'text-red-600') + '">' + fmt(bal) + '</p>' +
+                    '<div class="flex justify-between text-[10px] text-gray-400 mt-1">' +
+                        '<span>In: ' + fmt(a.total_in) + '</span>' +
+                        '<span>Out: ' + fmt(a.total_out) + '</span>' +
+                    '</div>' +
+                '</div>';
+            }).join('');
+            acctTotal.textContent = fmt(totalBal);
+        } else {
+            acctSection.classList.add('hidden');
+        }
+
     } catch (e) { console.error('Overview failed:', e); }
 }
 
@@ -877,17 +958,32 @@ function renderBudgetRequests() {
     const sc = { draft:'bg-gray-100 text-gray-600', submitted:'bg-amber-100 text-amber-800', rejected:'bg-red-100 text-red-800' };
     if (!rows.length) { tbody.innerHTML = ''; empty.classList.remove('hidden'); return; }
     empty.classList.add('hidden');
-    tbody.innerHTML = rows.map(r =>
-        '<tr class="hover:bg-gray-50">' +
-        '<td class="px-4 py-3 text-sm font-semibold text-gray-900">' + budgetLabel(r) + '</td>' +
-        '<td class="px-4 py-3 text-xs text-gray-600">' + r.fiscal_month + '</td>' +
-        '<td class="px-4 py-3 text-right font-semibold text-gray-900">' + fmt(r.planned_amount) + '</td>' +
-        '<td class="px-4 py-3 text-xs text-gray-600 max-w-[200px] truncate">' + (r.description || r.notes || '—') + '</td>' +
-        '<td class="px-4 py-3 text-xs text-gray-600">' + (r.submitted_by_name || '—') + '</td>' +
-        '<td class="px-4 py-3 text-xs text-gray-500">' + (r.created_at ? r.created_at.substring(0,10) : '—') + '</td>' +
-        '<td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold ' + (sc[r.status]||'') + '">' + r.status + '</span></td>' +
-        '</tr>'
-    ).join('');
+    tbody.innerHTML = rows.map(r => {
+        let actions = '';
+        if (r.status === 'submitted') {
+            const bwf = canUserApproveType('budget');
+            if (bwf.canApprove) {
+                actions = '<div class="flex items-center justify-center gap-1">' +
+                    '<button onclick="approveBudget(' + r.id + ',\'approved\')" class="px-2.5 py-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold">Approve</button>' +
+                    '<button onclick="approveBudget(' + r.id + ',\'rejected\')" class="px-2.5 py-1 text-xs bg-red-500 hover:bg-red-600 text-white rounded-lg font-semibold">Reject</button>' +
+                    '</div>';
+            } else {
+                actions = '<span class="text-[10px] text-mist-400 italic">Not your level</span>';
+            }
+        } else if (r.status === 'rejected') {
+            actions = '<span class="text-xs text-gray-400">Rejected</span>';
+        }
+        return '<tr class="hover:bg-gray-50">' +
+            '<td class="px-4 py-3 text-sm font-semibold text-gray-900">' + budgetLabel(r) + '</td>' +
+            '<td class="px-4 py-3 text-xs text-gray-600">' + r.fiscal_month + '</td>' +
+            '<td class="px-4 py-3 text-right font-semibold text-gray-900">' + fmt(r.planned_amount) + '</td>' +
+            '<td class="px-4 py-3 text-xs text-gray-600 max-w-[200px] truncate">' + (r.description || r.notes || '—') + '</td>' +
+            '<td class="px-4 py-3 text-xs text-gray-600">' + (r.submitted_by_name || '—') + '</td>' +
+            '<td class="px-4 py-3 text-xs text-gray-500">' + (r.created_at ? r.created_at.substring(0,10) : '—') + '</td>' +
+            '<td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-semibold ' + (sc[r.status]||'') + '">' + r.status + '</span></td>' +
+            '<td class="px-4 py-3 text-center">' + actions + '</td>' +
+            '</tr>';
+    }).join('');
 }
 
 function renderActiveBudgets() {
@@ -1134,8 +1230,25 @@ async function loadApprovals() {
         }
     }
 
+    // Fetch workflow config once (if not already loaded in loadMeta)
+    if (!Object.keys(approvalWorkflows).length) {
+        try {
+            const wfRes = await fetch(API + '/settings/approval-workflows');
+            const wfPayload = await wfRes.json();
+            if (wfPayload.success && wfPayload.data) {
+                wfPayload.data.forEach(w => {
+                    if (!approvalWorkflows[w.workflow_type]) approvalWorkflows[w.workflow_type] = [];
+                    approvalWorkflows[w.workflow_type].push({ level_no: +w.level_no, role_id: +w.role_id, role_name: w.role_name });
+                });
+            }
+        } catch (e) { /* non-critical */ }
+    }
+
     setApprState('entries', 'loading');
     setApprState('budgets', 'loading');
+
+    const entryWf = canUserApproveType('finance_entry');
+    const budgetWf = canUserApproveType('budget');
 
     // ── Finance Entries (independent) ─────────────────────────────────────
     try {
@@ -1163,6 +1276,9 @@ async function loadApprovals() {
                 const resubBadge = rejCount > 0
                     ? '<span class="ml-1 px-1.5 py-0.5 text-[10px] bg-amber-100 text-amber-700 rounded-full font-semibold">Resubmitted' + (rejCount > 1 ? ' \xd7' + rejCount : '') + '</span>'
                     : '';
+                const rejReason = r.rejection_reason
+                    ? '<div class="text-[10px] text-red-500 mt-0.5 italic truncate max-w-[200px]" title="' + (r.rejection_reason || '').replace(/"/g, '&quot;') + '">⚠ ' + r.rejection_reason + '</div>'
+                    : '';
                 const srcColor = r.source_type === 'event' ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-600';
                 return '<tr class="hover:bg-gray-50 transition">' +
                     '<td class="px-4 py-3 text-xs font-mono text-mist-600 whitespace-nowrap">' + (r.entry_no || '-') + resubBadge + '</td>' +
@@ -1170,12 +1286,14 @@ async function loadApprovals() {
                     '<td class="px-4 py-3 text-sm text-royal-800 font-medium">' + (r.category_name || '-') + '</td>' +
                     '<td class="px-4 py-3 text-right font-semibold text-red-600 whitespace-nowrap">' + fmt(r.amount) + '</td>' +
                     '<td class="px-4 py-3 text-xs"><span class="px-2 py-0.5 rounded-md ' + srcColor + ' font-medium capitalize">' + (r.source_type || '-') + '</span></td>' +
-                    '<td class="px-4 py-3 text-xs text-mist-500 max-w-[160px] truncate" title="' + (r.description || '').replace(/"/g, '&quot;') + '">' + (r.description || '-') + '</td>' +
+                    '<td class="px-4 py-3 text-xs text-mist-500 max-w-[160px]"><div class="truncate" title="' + (r.description || '').replace(/"/g, '&quot;') + '">' + (r.description || '-') + '</div>' + rejReason + '</td>' +
                     '<td class="px-4 py-3 text-xs text-mist-600">' + (r.recorded_by_name || '-') + '</td>' +
                     '<td class="px-4 py-3 text-center">' +
                     '<div class="flex items-center justify-center gap-1.5 flex-wrap">' +
-                    '<button onclick="approveEntry(' + r.id + ',\'approved\')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs rounded-lg font-semibold transition active:scale-95">Approve</button>' +
-                    '<button onclick="approveEntry(' + r.id + ',\'rejected\')" class="px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white text-xs rounded-lg font-semibold transition active:scale-95">Reject</button>' +
+                    (entryWf.canApprove
+                        ? '<button onclick="approveEntry(' + r.id + ',\'approved\')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs rounded-lg font-semibold transition active:scale-95">Approve</button>' +
+                          '<button onclick="approveEntry(' + r.id + ',\'rejected\')" class="px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white text-xs rounded-lg font-semibold transition active:scale-95">Reject</button>'
+                        : '<span class="text-[10px] text-mist-400 italic">Not your approval level</span>') +
                     (r.source_type === 'event' && r.event_id ? '<button onclick="openEventBudgetReview(' + r.event_id + ')" class="px-3 py-1.5 bg-royal-700 hover:bg-royal-800 text-white text-xs rounded-lg font-semibold transition active:scale-95">View Budget</button>' : '') +
                     '</div></td></tr>';
             }).join('');
@@ -1215,8 +1333,11 @@ async function loadApprovals() {
                 '<td class="px-4 py-3 text-xs text-mist-600">' + (r.submitted_by_name || '-') + '</td>' +
                 '<td class="px-4 py-3 text-center">' +
                 '<div class="flex items-center justify-center gap-1.5">' +
-                '<button onclick="approveBudget(' + r.id + ',\'approved\')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs rounded-lg font-semibold transition active:scale-95">Approve</button>' +
-                '<button onclick="approveBudget(' + r.id + ',\'rejected\')" class="px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white text-xs rounded-lg font-semibold transition active:scale-95">Reject</button>' +
+                (budgetWf.canApprove
+                    ? '<button onclick="approveBudget(' + r.id + ',\'approved\')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs rounded-lg font-semibold transition active:scale-95">Approve</button>' +
+                      '<button onclick="approveBudget(' + r.id + ',\'rejected\')" class="px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white text-xs rounded-lg font-semibold transition active:scale-95">Reject</button>'
+                    : '<span class="text-[10px] text-mist-400 italic">Not your approval level</span>') +
+                (budgetWf.levelInfo ? '<div class="text-[10px] text-mist-400 mt-1">' + budgetWf.levelInfo + '</div>' : '') +
                 '</div></td></tr>'
             ).join('');
             setApprState('budgets', 'wrap');
@@ -1296,19 +1417,33 @@ async function approveEntry(id, decision) {
         const title = decision === 'approved' ? '✓ Approve Entry?' : '✗ Reject Entry?';
         const message = decision === 'approved'
             ? `Approve entry #${id}? A receipt will be available to print.`
-            : `Reject entry #${id}? It will be sent back for revision.`;
+            : `Reject entry #${id}? Please provide a reason for rejection.`;
         const isDestructive = decision === 'rejected';
         
+        // For rejection, prompt for reason
+        let rejectionNotes = '';
+        if (decision === 'rejected') {
+            rejectionNotes = prompt('Sababu ya kukataa (Rejection reason):');
+            if (rejectionNotes === null) return; // User cancelled
+            if (rejectionNotes.trim() === '') {
+                showToast('Please provide a reason for rejection', 'error');
+                return;
+            }
+        }
+
         showConfirmDialog(
             title,
             message,
             decision === 'approved' ? 'Approve' : 'Reject',
             async () => {
                 try {
+                    const body = { decision };
+                    if (rejectionNotes) body.notes = rejectionNotes;
+                    
                     const res = await fetch(API + '/finance/entries/' + id + '/approve', {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ decision })
+                        body: JSON.stringify(body)
                     });
                     
                     if (!res.ok) {
@@ -1414,26 +1549,34 @@ async function printEntryReceipt(entryId) {
 
 async function approveBudget(id, decision) {
     try {
-        console.log('approveBudget called with:', id, decision);
         const title = decision === 'approved' ? '✓ Approve Budget?' : '✗ Reject Budget?';
         const message = `Budget ID: ${id}\n\nThis action cannot be undone.`;
         const isDestructive = decision === 'rejected';
+
+        let rejectionNotes = '';
+        if (decision === 'rejected') {
+            rejectionNotes = prompt('Sababu ya kukataa (Rejection reason):');
+            if (rejectionNotes === null) return;
+            if (rejectionNotes.trim() === '') {
+                showToast('Please provide a reason for rejection', 'error');
+                return;
+            }
+        }
         
-        console.log('Showing dialog:', title);
         showConfirmDialog(
             title,
             message,
             decision === 'approved' ? 'Approve' : 'Reject',
             async () => {
-                console.log('Dialog confirmed, sending request to:', API + '/finance/budgets/' + id + '/approve');
                 try {
+                    const body = { decision };
+                    if (rejectionNotes) body.notes = rejectionNotes;
+
                     const res = await fetch(API + '/finance/budgets/' + id + '/approve', {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ decision })
+                        body: JSON.stringify(body)
                     });
-                    
-                    console.log('Response status:', res.status, res.ok);
                     
                     if (!res.ok) {
                         const err = await res.json();
@@ -1441,7 +1584,6 @@ async function approveBudget(id, decision) {
                     }
                     
                     const data = await res.json();
-                    console.log('Success response:', data);
                     showToast(`✓ Budget ${decision} successfully`, 'success');
                     await Promise.all([ loadApprovals(), loadBudgets(), loadOverview() ]);
                 } catch (e) {
@@ -1527,18 +1669,32 @@ function printReport() {
 // ═══════════ FORM SUBMISSIONS ═══════════
 document.getElementById('entry-form').addEventListener('submit', async function(e) {
     e.preventDefault();
+    const btn = document.getElementById('entry-submit-btn');
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Saving...';
     const payload = Object.fromEntries(new FormData(this).entries());
-    if (!payload.entry_no || payload.entry_no.trim() === '') {
-        payload.entry_no = 'FIN-' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-' + Math.floor(Math.random()*900+100);
-    }
+    // Remove empty optional fields to keep payload clean
+    if (!payload.member_id) delete payload.member_id;
+    if (!payload.church_account_id) delete payload.church_account_id;
     try {
         const res = await fetch(API + '/finance/entries', {
             method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)
         });
         const data = await res.json();
-        if (res.ok) { this.reset(); closeModal('entry-modal'); loadOverview(); }
-        else { alert(data.message || 'Error'); }
-    } catch (err) { alert('Network error'); }
+        if (res.ok) {
+            this.reset();
+            closeModal('entry-modal');
+            showToast(data.message || 'Entry saved successfully!', 'success');
+            loadOverview();
+            // Reload current tab data if on income/expenses
+            const activeTab = document.querySelector('.fin-tab-active')?.dataset?.tab;
+            if (activeTab === 'income') loadIncome();
+            else if (activeTab === 'expenses') loadExpenses();
+        }
+        else { alert(data.message || 'Error saving entry'); }
+    } catch (err) { alert('Network error: ' + err.message); }
+    finally { btn.disabled = false; btn.textContent = origText; }
 });
 
 document.getElementById('pledge-form').addEventListener('submit', async function(e) {
@@ -1556,15 +1712,30 @@ document.getElementById('pledge-form').addEventListener('submit', async function
 
 document.getElementById('budget-form').addEventListener('submit', async function(e) {
     e.preventDefault();
+    const btn = this.querySelector('button[type="submit"]');
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Submitting…';
     const payload = Object.fromEntries(new FormData(this).entries());
     try {
         const res = await fetch(API + '/finance/budgets', {
             method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)
         });
         const data = await res.json();
-        if (res.ok) { this.reset(); closeModal('budget-modal'); loadBudgets(); }
-        else { alert(data.message || 'Error'); }
-    } catch (err) { alert('Network error'); }
+        if (res.ok) {
+            this.reset();
+            closeModal('budget-modal');
+            showToast('Budget request submitted successfully!', 'success');
+            loadBudgets();
+        } else {
+            alert(data.message || 'Error submitting budget');
+        }
+    } catch (err) {
+        alert('Network error: ' + err.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = origText;
+    }
 });
 
 // ═══════════ INIT ═══════════

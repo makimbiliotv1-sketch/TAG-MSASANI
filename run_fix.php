@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 \ = <<<'SQL'
 FLUSH PRIVILEGES;
 DELETE FROM mysql.user WHERE User='root';
